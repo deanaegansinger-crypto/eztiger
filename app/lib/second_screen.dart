@@ -15,6 +15,7 @@ import 'package:window_manager/window_manager.dart';
 import 'player.dart';
 import 'promos.dart';
 import 'theme.dart';
+import 'ticker.dart';
 import 'edition.dart';
 import 'venue.dart';
 import 'ui/logo.dart';
@@ -224,6 +225,8 @@ Future<void> runOutputWindow(int port) async {
     ..run(() => out.betweenActs);
   // The venue switched on in ☰ Menu → Venue branding (or in Music Bingo or Quiz Night).
   out.watchVenue();
+  // The ticker tape set in EZTiger Home / EZTiger Bar (shared with Music Bingo and EZTiger Games).
+  out.watchTicker();
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -285,6 +288,26 @@ class _OutputModel extends ChangeNotifier {
 
     read();
     Timer.periodic(const Duration(seconds: 5), (_) => read());
+  }
+
+  /// The ticker tape's messages, or null while it is off.
+  TickerFeed? ticker;
+  String _tickerKey = '';
+
+  void watchTicker([TickerFeed? Function() read = readTicker]) {
+    void check() {
+      try {
+        final t = read();
+        final key = t?.key ?? '';
+        if (key == _tickerKey) return;
+        _tickerKey = key;
+        ticker = t;
+        notifyListeners();
+      } catch (_) {}
+    }
+
+    check();
+    Timer.periodic(const Duration(seconds: 4), (_) => check());
   }
 
   /// Between singers: nothing playing, and the song (if any) not yet started or
@@ -433,17 +456,29 @@ class _OutputView extends StatelessWidget {
         backgroundColor: Colors.black,
         body: GestureDetector(
           onDoubleTap: () => model.setFullScreen(!model.fullScreen),
-          child: ListenableBuilder(
-            listenable: Listenable.merge([model, model.promos]),
-            builder: (context, _) {
-              final promo = model.promos.showing;
-              return AnimatedSwitcher(
-                duration: const Duration(milliseconds: 800),
-                child: promo != null
-                    ? PromoSlideView(key: ValueKey('promo-${promo.id}'), slide: promo, folder: model.promos.set.folder)
-                    : KeyedSubtree(key: const ValueKey('show'), child: _show(model)),
-              );
-            },
+          child: LayoutBuilder(
+            builder: (context, box) => ListenableBuilder(
+              listenable: Listenable.merge([model, model.promos]),
+              builder: (context, _) {
+                final promo = model.promos.showing;
+                final ticker = model.ticker;
+                // The ticker sits below the picture rather than over it, so it never hides the lyrics.
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 800),
+                        child: promo != null
+                            ? PromoSlideView(key: ValueKey('promo-${promo.id}'), slide: promo, folder: model.promos.set.folder)
+                            : KeyedSubtree(key: const ValueKey('show'), child: _show(model)),
+                      ),
+                    ),
+                    if (ticker != null) TickerStrip(feed: ticker, screenHeight: box.maxHeight),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
