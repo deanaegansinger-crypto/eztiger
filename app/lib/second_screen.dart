@@ -13,8 +13,10 @@ import 'package:screen_retriever/screen_retriever.dart' as sr;
 import 'package:window_manager/window_manager.dart';
 
 import 'player.dart';
+import 'promos.dart';
 import 'theme.dart';
 import 'edition.dart';
+import 'venue.dart';
 import 'ui/logo.dart';
 
 /// The command-line switch that starts EZTiger as the second-screen output:
@@ -158,6 +160,8 @@ class SecondScreen extends ChangeNotifier {
           'ms': e.position.inMilliseconds,
           'lyricsMs': e.lyricsPosition.inMilliseconds,
           'delayMs': delay,
+          // where the music ends, so the output window knows a song has finished (promos may show)
+          'endMs': e.audioEnd.inMilliseconds,
         });
         _sentPlaying = e.playing;
         _sentDelay = delay;
@@ -214,6 +218,12 @@ Future<void> runOutputWindow(int port) async {
   } catch (_) {}
 
   final out = _OutputModel()..fullScreen = fullScreen;
+  // Promos between singers: the venue's offers take turns with the "up next" screen.
+  out.promos
+    ..start()
+    ..run(() => out.betweenActs);
+  // The venue switched on in ☰ Menu → Venue branding (or in Music Bingo or Quiz Night).
+  out.watchVenue();
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -246,6 +256,41 @@ class _OutputModel extends ChangeNotifier {
 
   /// The main window's player is playing (Pro shows the logo otherwise).
   bool playing = false;
+
+  /// Where the main window's song is, from its last clock message.
+  int _atMs = 0;
+
+  /// Promo slides for between singers.
+  final PromoPlayer promos = PromoPlayer();
+
+  /// The venue to brand the screen with, or null for EZTiger's own look.
+  Venue? venue;
+  String _venueKey = '';
+
+  void watchVenue([VenueStore? store]) {
+    void read() {
+      try {
+        final v = (store ?? VenueStore()).active();
+        final key = v == null ? '' : '${v.id}|${v.name}|${v.tagline}|${v.colour}|${v.logo}|${v.photos.join(',')}';
+        if (key == _venueKey) return;
+        _venueKey = key;
+        // A logo or photo replaced under the same name: show the new picture.
+        for (final f in [?v?.logoPath, ...?v?.photoPaths]) {
+          FileImage(File(f)).evict();
+        }
+        venue = v;
+        notifyListeners();
+      } catch (_) {}
+    }
+
+    read();
+    Timer.periodic(const Duration(seconds: 5), (_) => read());
+  }
+
+  /// Between singers: nothing playing, and the song (if any) not yet started or
+  /// at its end, so a pause in the middle of a song doesn't bring up promos.
+  bool get betweenActs => !playing && (title == null || _atMs < 1500 || _ended);
+  bool _ended = false;
 
   /// The main window is EZTiger Pro (it says so with each song).
   bool pro = isPro;
@@ -301,6 +346,8 @@ class _OutputModel extends ChangeNotifier {
         final a = Map<String, dynamic>.from(call.arguments as Map);
         title = a['title'] as String?;
         artist = a['artist'] as String?;
+        _ended = false;
+        _atMs = 0;
         singer = a['singer'] as String?;
         pro = a['pro'] as bool? ?? pro;
         final cdgFile = a['cdg'] as String?;
@@ -328,6 +375,11 @@ class _OutputModel extends ChangeNotifier {
         final a = Map<String, dynamic>.from(call.arguments as Map);
         final playing = a['playing'] as bool;
         _lyricsMs = a['lyricsMs'] as int? ?? a['ms'] as int;
+        final atMs = a['ms'] as int;
+        // Stopped at (or within a couple of seconds of) the end of the music: the song is over, promos may show.
+        final endMs = a['endMs'] as int? ?? 0;
+        _ended = !playing && endMs > 0 && atMs >= endMs - 2500;
+        _atMs = atMs;
         _sinceClock
           ..reset()
           ..start();
@@ -382,8 +434,23 @@ class _OutputView extends StatelessWidget {
         body: GestureDetector(
           onDoubleTap: () => model.setFullScreen(!model.fullScreen),
           child: ListenableBuilder(
-            listenable: model,
+            listenable: Listenable.merge([model, model.promos]),
             builder: (context, _) {
+              final promo = model.promos.showing;
+              return AnimatedSwitcher(
+                duration: const Duration(milliseconds: 800),
+                child: promo != null
+                    ? PromoSlideView(key: ValueKey('promo-${promo.id}'), slide: promo, folder: model.promos.set.folder)
+                    : KeyedSubtree(key: const ValueKey('show'), child: _show(model)),
+              );
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _show(_OutputModel model) {
               final v = model.video;
               final idle = model.pro && !model.playing;
               if (v != null && !idle) return Video(controller: v, controls: NoVideoControls, fill: Colors.black);
@@ -395,6 +462,9 @@ class _OutputView extends StatelessWidget {
                     child: RawImage(image: img, fit: BoxFit.fill, filterQuality: FilterQuality.none),
                   ),
                 );
+              }
+              if (model.venue case final venue? when model.pro) {
+                return VenueScreen(venue: venue, title: model.title, artist: model.artist, singer: model.singer);
               }
               return Center(
                 child: Column(
@@ -427,10 +497,108 @@ class _OutputView extends StatelessWidget {
                   ],
                 ),
               );
-            },
+  }
+}
+
+/// The second screen between singers while a venue is switched on: its photo
+/// behind, its logo (or name) in its colour, the tagline, who's up next, and a
+/// small "Powered by EZTiger Entertainment".
+class VenueScreen extends StatelessWidget {
+  const VenueScreen({super.key, required this.venue, this.title, this.artist, this.singer});
+  final Venue venue;
+  final String? title, artist, singer;
+
+  static const poweredBy = 'Powered by EZTiger Entertainment';
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = Color(venue.colourValue);
+    final photo = venue.photoPaths.firstOrNull;
+    final logo = venue.logoPath;
+    const shadow = [Shadow(color: Color(0xAA000000), blurRadius: 24, offset: Offset(0, 4))];
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: FittedBox(
+          child: SizedBox(
+            width: 1920,
+            height: 1080,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(colors: [colour, Color.lerp(colour, Colors.black, 0.8)!], radius: 1.2),
+                  ),
+                ),
+                if (photo != null)
+                  Opacity(
+                    opacity: 0.45,
+                    child: Image.file(File(photo), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+                  ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x33000000), Color(0xCC000000)],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(120, 90, 120, 70),
+                  child: Column(
+                    children: [
+                      if (logo != null)
+                        SizedBox(
+                          height: 380,
+                          child: Image.file(File(logo), key: const Key('venue-screen-logo'), fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const SizedBox()),
+                        )
+                      else
+                        Text(
+                          venue.name,
+                          key: const Key('venue-screen-name'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 150, fontWeight: FontWeight.w900, color: Colors.white, shadows: shadow),
+                        ),
+                      if (venue.tagline.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 18),
+                          child: Text(venue.tagline, textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 60, fontStyle: FontStyle.italic, color: Colors.white, shadows: shadow)),
+                        ),
+                      const Spacer(),
+                      Text(
+                        title ?? 'Up next…',
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        style: const TextStyle(fontSize: 76, fontWeight: FontWeight.w800, color: Colors.white, shadows: shadow),
+                      ),
+                      if (artist != null)
+                        Text(artist!, style: const TextStyle(fontSize: 50, color: Colors.white70, shadows: shadow)),
+                      if (singer != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Text('🎤 $singer', style: const TextStyle(fontSize: 60, color: Colors.white, shadows: shadow)),
+                        ),
+                      const Spacer(),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          const EzLogo(size: 44),
+                          const SizedBox(width: 12),
+                          Text(poweredBy, style: TextStyle(fontSize: 28, color: Colors.white.withValues(alpha: 0.75))),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

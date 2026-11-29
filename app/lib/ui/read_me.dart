@@ -34,6 +34,7 @@ Future<void> showReadMe(BuildContext context) => showDialog<void>(
             children: [
               // On the tablet too: a Bluetooth keyboard, footswitch or remote.
               if (isPro) const _ShortcutsMenu(),
+              if (isPro && !singerApp) const _ConnectionsMenu(),
               for (final (head, lines)
                   in singerApp
                       ? _singer
@@ -171,6 +172,99 @@ class _ShortcutsMenu extends StatelessWidget {
   );
 }
 
+/// How singers reach the request page, and what to do when the internet or
+/// the Wi-Fi goes: folded away under the shortcuts (the host's apps only).
+const _connections = <(String, List<String>)>[
+  (
+    'The online request page',
+    [
+      'The page lives on the internet, not on your laptop, so it works like any web site. Everyone can use it at the same time, whatever they are connected to: their own phone data (roaming uses very little), the venue Wi-Fi, or your phone\'s hotspot. Nobody has to join your hotspot.',
+      'Your laptop needs internet all night to pick up the requests. Your phone\'s hotspot is fine: it uses less data than one song on Spotify.',
+      'Hotel Wi-Fi that makes you sign in or tick a box on a welcome page first: guests do that before anything loads, or switch to their mobile data.',
+      'Roaming guests sometimes keep data switched off to avoid charges. They can turn it on, or use the venue Wi-Fi.',
+      'Your own web address or the Cloudflare one work the same way. Your own just looks nicer on a poster.',
+    ],
+  ),
+  (
+    'If the internet goes down',
+    [
+      'The venue Wi-Fi drops: no need for the fallback. Put the laptop on your phone\'s hotspot and the online page carries on. Guests on the venue Wi-Fi switch to their own data. The QR code stays the same.',
+      'No signal for anyone (a basement bar, the countryside, the network down): use the request list on this PC instead, below.',
+    ],
+  ),
+  (
+    'The request list on this PC (no internet)',
+    [
+      '☰ Menu → Song requests → "Use this PC instead (no internet)". EZTiger shows a new QR code with the laptop\'s address (like http://192.168.x.x:8080). Show it on the big screen, or print it there and then.',
+      'Guests join your hotspot or router Wi-Fi first, then scan that QR code. Put the Wi-Fi name and password on the screen or on a card beside the QR code.',
+      'Don\'t print the fallback QR code in advance: the laptop\'s address can change each time it joins a hotspot.',
+      'Phones may say "this Wi-Fi has no internet" and quietly go back to mobile data. Guests tap "Stay connected" (or "Use this network anyway") if asked.',
+      'A phone hotspot takes about 10 devices at once: fine for a few at a time sending a request, not for the whole room at once.',
+      'Songs already in Tonight\'s playlist stay put when you switch. A request sent in the last few seconds before the switch may be missed: ask the singer to send it again.',
+      'When the internet is back: ☰ Menu → Song requests → "Use the online request list".',
+    ],
+  ),
+  (
+    'The last resort: paper slips',
+    [
+      'If everything fails, it\'s pen and paper: singers write their name and song on a slip and hand it in. You search the song and add it with the singer\'s name, as always. (You may need to show the younger ones how a pen works.)',
+      'Slips you add with a singer\'s name still show on the request list, shaded and marked 📝 Added in EZTiger, once it\'s back.',
+    ],
+  ),
+  (
+    'Sending a playlist to the tablet',
+    [
+      '📶 Send to the tablet doesn\'t use the internet: the laptop hands the songs straight to the tablet. Both must be on the same Wi-Fi or hotspot. Customers\' requests aren\'t affected either way.',
+      'Windows Firewall must let EZTiger through (it sends on port 8085): Windows Security → Firewall & network protection → Allow an app through firewall → tick EZTiger for Private and Public.',
+      'No shared Wi-Fi? Right-click the playlist → 📤 Export to USB, SD card or Dropbox, and on the tablet ☰ Menu → Import playlist….',
+      'Faster: put the tablet on the laptop\'s own hotspot (Windows Settings → Network & internet → Mobile hotspot) or a router\'s 5 GHz Wi-Fi, not both on a phone\'s hotspot, and keep them close while it copies. For a big first load, Export to a USB stick or the SD card is quickest. After that only new or changed songs are sent.',
+      'Reordered a list on the tablet? On the PC: ☰ Menu → 📥 Receive from the tablet (it shows the address and a code). On the tablet: press and hold the playlist → 📶 Send back to the PC. Only the list and keys go across (the PC has the songs), and the PC asks Update or Keep both.',
+    ],
+  ),
+];
+
+class _ConnectionsMenu extends StatelessWidget {
+  const _ConnectionsMenu();
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+    child: ExpansionTile(
+      key: const Key('read-me-connections'),
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(left: 4, bottom: 6),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      title: Text(
+        '📶  Connections and fallbacks',
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: EzColors.brass),
+      ),
+      subtitle: const Text(
+        'How singers reach the request page (their own data, the venue Wi-Fi or your hotspot), what to do if the internet goes down, and the paper-slip last resort.',
+        style: TextStyle(fontSize: 12),
+      ),
+      children: [
+        for (final (group, lines) in _connections) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 2),
+            child: Text(group, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+          ),
+          for (final l in lines)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('•  ', style: TextStyle(fontSize: 13)),
+                  Expanded(child: Text(queueWords(l), style: const TextStyle(fontSize: 13, height: 1.3))),
+                ],
+              ),
+            ),
+        ],
+      ],
+    ),
+  );
+}
+
 /// The Android app's Read me: for singers, in the order a first-time user
 /// meets things, from adding songs to singing in the Stage view.
 const _singer = <(String, List<String>)>[
@@ -195,10 +289,11 @@ const _singer = <(String, List<String>)>[
     '2. Bring a playlist from the PC',
     [
       'On the PC, in EZTiger Pro: right-click the playlist → 📶 Send to the tablet. It shows the PC\'s address and a 4-figure code.',
-      'On the tablet or phone, on the same Wi-Fi: ☰ Menu → Receive from PC…, type the address (it\'s remembered) and the code, then Receive. The keyboard\'s Next goes to the code; its ✓ starts.',
+      'On the tablet or phone, on the same Wi-Fi: ☰ Menu → Receive from PC…, type the address (it\'s remembered) and the code, then Receive. The keyboard\'s Next goes to the code; its ✓ starts. "Save the songs to" shows where they go: Change… picks another folder, on the tablet or an SD card (they go in an EZTiger imports folder inside it), and Usual place goes back. It\'s remembered for next time.',
       'No Wi-Fi? On the PC choose 📤 Export to USB, SD card or Dropbox instead, then on the tablet ☰ Menu → Import playlist… and pick it.',
       'The songs, with their CDG lyrics, are copied into the EZTiger imports folder, and the playlist arrives with its running order and keys. "Transfer successful" shows when it\'s in, with Receive another (or Import another) for the next one.',
       'Sent the same playlist again? Choose Update to bring it in line with the PC: only new or changed songs are copied, and songs taken off the list are removed. Or Keep both: the new one comes in beside the old, with the date on, such as ★ Friday Night (16 Nov).',
+      'Changed the order or keys on the tablet? Send it back: on the PC ☰ Menu → 📥 Receive from the tablet, then on the tablet press and hold the playlist → 📶 Send back to the PC, with the address and code the PC shows. Songs the PC hasn\'t got are listed, not added.',
     ],
   ),
   (
@@ -332,6 +427,8 @@ const _requests = (
     'Next time, Start song requests on the desktop (or in ☰ Menu) starts it again. Stop it with ⏻ Stop the request list at the bottom of the DJ list. The list is kept until you press Clear whole list. Added songs? Start song requests in the Menu again to update the page.',
     '🌐 Online requests: singers stay on their own mobile data, with no Wi-Fi to join. The first time, ☰ Menu → Song requests → Get my online request page (or paste your own online DJ link, the one ending /dj?key=…, and press Connect). Copy the DJ link and keep it safe: it opens your DJ list on any device. Then ☰ Menu → Start song requests: it sends your song list online, opens the DJ list and points the QR code at the online page. The address never changes, so printed posters keep working. This PC needs the internet: the venue Wi-Fi or your phone\'s hotspot. Added songs? Start song requests again to update the online page.',
     'No signal at a venue? In ☰ Menu → Song requests press "Use this PC instead (no internet)" and use your own router; "Use the online request list" switches back.',
+    '🏨 Venue branding (Pro): ☰ Menu → Venue branding & promos. Add the venue\'s name, a tagline, its colour, its logo and up to 3 photos, and switch it on. Between singers the second screen shows the venue, with "Powered by EZTiger Entertainment" small in the corner; the request page carries its name and logo (Start song requests again after switching a venue on or off). Promos: text slides (drinks offers, food deals, tonight\'s activity) and posters, shown between singers, taking turns with "Up next" or filling the screen.',
+    'The venues live in Documents\\EZTiger Venues. EZTiger karaoke needs nothing else, but Music Bingo and Quiz Night use the same folder: set a venue up once and it\'s ready in all three, and switching one on in any app switches it on in all of them. The bottom of the venue box shows which EZTiger apps are on this PC.',
   ],
 );
 
@@ -428,7 +525,7 @@ const _tablet = (
     'Double-tap a song to load it into the player. Press and hold a song, then move your finger to drag it onto the queue, the player or a playlist.',
     'Press and hold and let go without moving for the menu (what right-click does on Windows): add to queue, set the singer, playlists and more.',
     'Double-tap the karaoke output panel for full screen lyrics; double-tap again or press Back to come out of it. The screen stays on while EZtiger is open.',
-    'Playlists from the PC (☰ Menu): Import playlist… from a USB stick, SD card or Dropbox, or Receive from PC… over the Wi-Fi. When it\'s in, "Transfer successful" shows, with Receive another (or Import another) for the next one.',
+    'Playlists from the PC (☰ Menu): Import playlist… from a USB stick, SD card or Dropbox, or Receive from PC… over the Wi-Fi ("Save the songs to" → Change… picks the folder, an SD card included). When it\'s in, "Transfer successful" shows, with Receive another (or Import another) for the next one.',
     'Other music players: the songs come into the EZTiger imports folder, and each playlist also gets a playlist file (such as Friday Late.m3u) in the EZTiger playlists folder beside it. Open that in VLC, Poweramp or another player to play the songs in order. Other players play the sound of a CDG song without its lyrics, and in its own key.',
     'Portrait Stage view (☰ Menu → Stage tablet → Portrait): in the Stage view the tablet turns upright. The decks sit side by side at the top with the next songs scrolling under them, and the lyrics fill the bottom half. The ⟳ button in the Stage view switches between Portrait and Landscape.',
     'Running out: when Up next is down to the last 2 songs, the Stage view says so: orange at 2 songs left, red at 1 and on the last song, so you can load more in time.',

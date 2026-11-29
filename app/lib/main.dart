@@ -19,6 +19,7 @@ import 'player.dart';
 import 'second_screen.dart';
 import 'ui/android_folders.dart';
 import 'ui/app.dart';
+import 'venue.dart';
 import 'vocal_remover.dart';
 
 Future<void> main(List<String> args) async {
@@ -73,6 +74,12 @@ Future<void> main(List<String> args) async {
   if (builtAsPro) state.vocalRemover = await VocalRemover.forThisPc();
   await state.init();
   licence?.addListener(state.editionChanged);
+  // Tell Music Bingo and Quiz Night (if they're on this PC) that EZTiger karaoke is here, sharing the venues.
+  if (builtAsPro) {
+    try {
+      VenueStore().registerApp('karaoke');
+    } catch (_) {}
+  }
 
   runApp(
     EztigerApp(
@@ -111,7 +118,14 @@ Future<void> runOnTablet() async {
     backends[KaraokeEngine(backend, tempDir: temp)] = backend;
   }
   final decks = backends.keys.toList();
-  final state = AppState(db, decks[0], deckB: decks.length > 1 ? decks[1] : null);
+  final state = AppState(
+    db,
+    decks[0],
+    deckB: decks.length > 1 ? decks[1] : null,
+    // The key and BPM on the players and in the library, as on Windows
+    // (decoded with the libmpv the player brings; none if it can't).
+    analyseMedia: analyseInBackground,
+  );
   // Only rescan once the app is allowed to read the SD card, or the library
   // would look empty.
   final canRead = await hasStorageAccess();
