@@ -4,7 +4,7 @@
    EZVenue.get()                  → Promise<venue|null>  (the venue to show, or null when branding is off)
    EZVenue.watch(fn, ms)          → calls fn(venue|null) now and whenever it changes (polls the app)
    EZVenue.applyScreen(opts)      → brands a public screen: venue logo + name badge, photo backdrop for
-                                    welcome scenes, and the "Powered by EZTiger Entertainment" line.
+                                    welcome scenes, and the "Powered by EZTiger Entertainments" line.
                                     Elements marked class="ez-brand" are hidden while a venue is on.
    EZVenue.badgeHtml(v, cls)      → logo + name HTML for cards, sheets and phone pages
    EZVenue.panel(el)              → the host's "Venue branding" manager (laptop only)
@@ -88,7 +88,7 @@
       if (opts.powered !== false) {
         powered = document.createElement('div');
         powered.className = 'ezv-powered';
-        powered.textContent = v.poweredBy || 'Powered by EZTiger Entertainment';
+        powered.textContent = v.poweredBy || 'Powered by EZTiger Entertainments';
         document.body.appendChild(powered);
       }
       if (v.photoUrls.length && opts.welcome) {
@@ -130,7 +130,7 @@
     if (!v) { el.innerHTML = el.dataset.ezvOrig; el.classList.remove('ezv-branded'); return; }
     const logo = v.logoUrl || (el.querySelector('img') || {}).getAttribute?.('src') || '';
     el.innerHTML = `${logo ? `<img src="${esc(logo)}" alt="" style="object-fit:contain">` : ''}<div><b>${esc(v.name)}</b><small>${esc(label)}</small>`
-      + `<small class="ezv-pow" style="display:block;opacity:.6;text-transform:none;letter-spacing:0">${esc(v.poweredBy || 'Powered by EZTiger Entertainment')}</small></div>`;
+      + `<small class="ezv-pow" style="display:block;opacity:.6;text-transform:none;letter-spacing:0">${esc(v.poweredBy || 'Powered by EZTiger Entertainments')}</small></div>`;
     el.classList.add('ezv-branded');
   }
 
@@ -246,7 +246,7 @@
             <div class="pv-shade"></div>
             ${v.logo ? `<img class="pv-logo" src="${img(v, v.logo)}" alt="">` : ''}
             <div class="pv-name"><small>Welcome to</small>${esc(v.name)}</div>
-            <div class="pv-pow">Powered by EZTiger Entertainment</div>
+            <div class="pv-pow">Powered by EZTiger Entertainments</div>
           </div></div>
         <div class="ezv-row"><button type="button" class="danger" id="ezv-del">Delete this venue</button></div>`;
     }

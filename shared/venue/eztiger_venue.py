@@ -11,7 +11,7 @@ A host keeps one folder per venue in Documents\\EZTiger Venues:
 
 Choosing a venue in any app chooses it for all of them. While branding is on, the public screens, phone
 pages and printouts show the venue's name, logo and photos, and EZTiger shrinks to a small
-"Powered by EZTiger Entertainment" line.
+"Powered by EZTiger Entertainments" line.
 
 The master copy lives in EZtiger\\shared\\venue; each app keeps a copy beside its server. Every app's HTTP
 handler calls handle_get / handle_post first. Changing a venue is for the laptop only (127.0.0.1);
@@ -30,7 +30,7 @@ IMAGE_EXT = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '
              '.gif': 'image/gif', '.svg': 'image/svg+xml'}
 MAX_IMAGE = 15 * 1024 * 1024
 MAX_PHOTOS = 3
-POWERED_BY = 'Powered by EZTiger Entertainment'
+POWERED_BY = 'Powered by EZTiger Entertainments'
 _lock = threading.Lock()
 _HERE = os.path.dirname(os.path.abspath(__file__))
 

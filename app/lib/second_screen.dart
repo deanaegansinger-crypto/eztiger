@@ -537,13 +537,13 @@ class _OutputView extends StatelessWidget {
 
 /// The second screen between singers while a venue is switched on: its photo
 /// behind, its logo (or name) in its colour, the tagline, who's up next, and a
-/// small "Powered by EZTiger Entertainment".
+/// small "Powered by EZTiger Entertainments".
 class VenueScreen extends StatelessWidget {
   const VenueScreen({super.key, required this.venue, this.title, this.artist, this.singer});
   final Venue venue;
   final String? title, artist, singer;
 
-  static const poweredBy = 'Powered by EZTiger Entertainment';
+  static const poweredBy = 'Powered by EZTiger Entertainments';
 
   @override
   Widget build(BuildContext context) {

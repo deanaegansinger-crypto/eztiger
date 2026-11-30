@@ -1535,7 +1535,7 @@ class AppState extends ChangeNotifier {
     var name = songbookTitle.trim().isEmpty ? 'EZTiger Karaoke' : songbookTitle.trim();
     var logoBytes = logo.existsSync() ? logo.readAsBytesSync() : null;
     var logoType = 'image/png';
-    // ☰ Menu → Venue branding: the page shows the venue's name and logo, "Powered by EZTiger Entertainment" below.
+    // ☰ Menu → Venue branding: the page shows the venue's name and logo, "Powered by EZTiger Entertainments" below.
     Venue? venue;
     try {
       venue = isPro ? VenueStore().active() : null;
