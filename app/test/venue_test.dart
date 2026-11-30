@@ -208,6 +208,6 @@ void main() {
     expect(branded, contains('<h1>Seaview &amp; Co</h1>'));
     expect(branded, contains('data:image/jpeg;base64,BB'));
     expect(branded, contains('Karaoke &lt;every&gt; Friday'));
-    expect(branded, contains('Powered by EZTiger Entertainment<'));
+    expect(branded, contains('Powered by EZTiger Entertainments<'));
   });
 }

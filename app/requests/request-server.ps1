@@ -32,7 +32,7 @@ $pageBytes = [IO.File]::ReadAllBytes($Page)
 
 # ---------- Venue branding (shared with Music Bingo and Quiz Night) ----------
 # When a venue is switched on in any EZTiger app (Documents\EZTiger Venues\active.json), singers' phones and
-# the poster show the venue's logo and name, with a small "Powered by EZTiger Entertainment" line.
+# the poster show the venue's logo and name, with a small "Powered by EZTiger Entertainments" line.
 $venuesDir = if ($env:EZ_VENUES) { $env:EZ_VENUES } else { Join-Path $env:USERPROFILE 'Documents\EZTiger Venues' }   # same folder the Python apps use
 $imgTypes = @{ '.png' = 'image/png'; '.jpg' = 'image/jpeg'; '.jpeg' = 'image/jpeg'; '.webp' = 'image/webp'; '.gif' = 'image/gif'; '.svg' = 'image/svg+xml' }
 function Get-Venue {
@@ -45,7 +45,7 @@ function Get-Venue {
     $logo = if ($v.logo -and (Test-Path -LiteralPath (Join-Path $d $v.logo))) { $base + [Uri]::EscapeDataString($v.logo) } else { '' }
     $photos = @($v.photos | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $d $_)) } | ForEach-Object { $base + [Uri]::EscapeDataString($_) })
     $name = if ($v.name) { [string]$v.name } else { [string]$a.venue }
-    return [pscustomobject]@{ id = [string]$a.venue; name = $name; tagline = [string]$v.tagline; logoUrl = $logo; photoUrls = $photos; poweredBy = 'Powered by EZTiger Entertainment' }
+    return [pscustomobject]@{ id = [string]$a.venue; name = $name; tagline = [string]$v.tagline; logoUrl = $logo; photoUrls = $photos; poweredBy = 'Powered by EZTiger Entertainments' }
   } catch { return $null }
 }
 function Venue-Json {

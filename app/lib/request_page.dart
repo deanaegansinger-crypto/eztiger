@@ -103,7 +103,7 @@ String _hex(List<num> c) => '#${c.map((v) => v.round().clamp(0, 255).toRadixStri
         .replaceAll('data:image/png;base64,{{LOGO}}', 'data:$logoType;base64,{{LOGO}}')
         .replaceAll('<h1>{{NAME}}</h1>',
             '<h1>{{NAME}}</h1>${tagline.isEmpty ? '' : '\n    <div class="tag venue-tag">${const HtmlEscape().convert(tagline)}</div>'}')
-        .replaceAll('Powered by EZTiger<', 'Powered by EZTiger Entertainment<');
+        .replaceAll('Powered by EZTiger<', 'Powered by EZTiger Entertainments<');
   }
   // Brands biggest first, so the version buttons come in the same order.
   final counts = <String, int>{};

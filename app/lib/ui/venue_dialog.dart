@@ -22,7 +22,7 @@ Future<String?> _pickImage(String title) async {
 /// ☰ Menu → Venue branding: set up the venues this show plays at (name,
 /// tagline, colour, logo, photos) and their food, drink and activity promos.
 /// While a venue is switched on, the second screen and the singers' request
-/// page show it, and EZTiger shrinks to "Powered by EZTiger Entertainment".
+/// page show it, and EZTiger shrinks to "Powered by EZTiger Entertainments".
 ///
 /// Works on its own, and shares the venues with Music Bingo and Quiz Night
 /// when they're on this PC too.
@@ -135,7 +135,7 @@ class _VenueDialogState extends State<VenueDialog> {
             children: [
               Text(
                 'Put the venue\'s name, logo and photos on the second screen and the singers\' request page, with its '
-                'food, drink and activity offers between singers. EZTiger shrinks to "Powered by EZTiger Entertainment".',
+                'food, drink and activity offers between singers. EZTiger shrinks to "Powered by EZTiger Entertainments".',
                 style: TextStyle(fontSize: 13, color: EzColors.vfdSub),
               ),
               const SizedBox(height: 8),
