@@ -67,7 +67,19 @@ class SecondScreen extends ChangeNotifier {
   String? _sentTrack;
   bool? _sentPlaying;
   int? _sentDelay;
+  bool? _sentInterval;
   final Stopwatch _sinceClock = Stopwatch();
+
+  /// An interval: the venue's adverts and the ticker go on the second screen. The host starts one (after checking the
+  /// slides and ticker in a pop-up) and ends it; during the show the screen keeps to the lyrics and "up next".
+  bool interval = false;
+
+  void setInterval(bool on) {
+    if (interval == on) return;
+    interval = on;
+    notifyListeners();
+    _push();
+  }
 
   /// How often the output window is told where the song is. It runs its own
   /// clock in between, so the messages stay few and small.
@@ -91,6 +103,7 @@ class SecondScreen extends ChangeNotifier {
       _sentTrack = null;
       _sentPlaying = null;
       _sentDelay = null;
+      _sentInterval = null;
       _sinceClock.reset();
       _tick = Timer.periodic(const Duration(milliseconds: 100), (_) => _push());
       _push();
@@ -138,6 +151,10 @@ class SecondScreen extends ChangeNotifier {
 
   void _push() {
     if (_socket == null) return;
+    if (_sentInterval != interval) {
+      _send('interval', {'on': interval});
+      _sentInterval = interval;
+    }
     try {
       final e = engine, t = e.current;
       final cdg = e.isVideo ? null : e.cdgPath;
@@ -219,10 +236,10 @@ Future<void> runOutputWindow(int port) async {
   } catch (_) {}
 
   final out = _OutputModel()..fullScreen = fullScreen;
-  // Promos between singers: the venue's offers take turns with the "up next" screen.
+  // Promos only in an interval the host starts: the venue's offers take turns with the "up next" screen.
   out.promos
     ..start()
-    ..run(() => out.betweenActs);
+    ..run(() => out.interval);
   // The venue switched on in ☰ Menu → Venue branding (or in Music Bingo or Quiz Night).
   out.watchVenue();
   // The ticker tape set in EZTiger Home / EZTiger Bar (shared with Music Bingo and EZTiger Games).
@@ -263,8 +280,11 @@ class _OutputModel extends ChangeNotifier {
   /// Where the main window's song is, from its last clock message.
   int _atMs = 0;
 
-  /// Promo slides for between singers.
+  /// Promo slides for intervals.
   final PromoPlayer promos = PromoPlayer();
+
+  /// The host has started an interval: promos and the ticker may show.
+  bool interval = false;
 
   /// The venue to brand the screen with, or null for EZTiger's own look.
   Venue? venue;
@@ -422,6 +442,12 @@ class _OutputModel extends ChangeNotifier {
         final at = Duration(milliseconds: a['ms'] as int);
         if (playing != p.state.playing) playing ? await p.play() : await p.pause();
         if ((p.state.position - at).abs() > const Duration(milliseconds: 400)) await p.seek(at);
+      case 'interval':
+        final on = (call.arguments as Map?)?['on'] == true;
+        if (on != interval) {
+          interval = on;
+          notifyListeners();
+        }
       case 'close':
         _setLyrics(null);
         try {
@@ -462,7 +488,7 @@ class _OutputView extends StatelessWidget {
               builder: (context, _) {
                 final promo = model.promos.showing;
                 final ticker = model.ticker;
-                // The ticker sits below the picture rather than over it, so it never hides the lyrics.
+                // The ticker shows in intervals only. It sits below the picture rather than over it, so it never hides the lyrics.
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -474,7 +500,7 @@ class _OutputView extends StatelessWidget {
                             : KeyedSubtree(key: const ValueKey('show'), child: _show(model)),
                       ),
                     ),
-                    if (ticker != null) TickerStrip(feed: ticker, screenHeight: box.maxHeight),
+                    if (ticker != null && model.interval) TickerStrip(feed: ticker, screenHeight: box.maxHeight),
                   ],
                 );
               },

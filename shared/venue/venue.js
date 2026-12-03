@@ -412,7 +412,7 @@
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     let t = null, key = '', x = 0, w = 0, last = performance.now(), showing = false;
     function render() {
-      const on = !!t;
+      const on = !!t && (!opts.when || !!opts.when());     // opts.when: only at the times the app allows (intervals)
       document.body.classList.toggle('ez-ticking', on); el.classList.toggle('show', on);
       if (on !== showing) { showing = on; if (opts.onChange) try { opts.onChange(on); } catch (e) {} }
       if (!on) { key = ''; return; }
@@ -437,7 +437,7 @@
       }
       requestAnimationFrame(loop);
     })(performance.now());
-    refresh(); setInterval(refresh, 4000);
+    refresh(); setInterval(refresh, 4000); if (opts.when) setInterval(render, 400);
     return { refresh, get showing() { return showing; } };
   }
 
@@ -545,5 +545,72 @@
     load().catch(e => { root.textContent = 'Promos are not available: ' + e.message; });
   }
 
-  window.EZVenue = { get, watch, applyScreen, badgeHtml, brand, panel, promoPanel, promoShow, promoSlideHtml, ticker, get current() { return last; } };
+  /* The interval check: before an interval's adverts reach the big screen, the host sees every promo slide and
+     ticker message that will run, hides any that are wrong for tonight, then starts the interval.
+     opts: { title, what, go } -> Promise<boolean> (true = start the interval). */
+  const CHECK_CSS = `
+  .ezi-back{position:fixed;inset:0;z-index:2147483500;background:rgba(0,0,0,.72);display:grid;place-items:center;padding:3vh 3vw}
+  .ezi-box{width:min(980px,100%);max-height:94vh;overflow:auto;background:#17110d;color:#fff7e8;border:2px solid #f57c1f;border-radius:16px;
+    padding:22px 26px;box-shadow:0 30px 80px rgba(0,0,0,.6);font:15px "Segoe UI",sans-serif;display:grid;gap:14px}
+  .ezi-box h2{margin:0;font:italic 900 26px "Segoe UI Black","Segoe UI",sans-serif;color:#ffb35c}
+  .ezi-box h3{margin:6px 0 0;font-size:16px;color:#e8b34a;letter-spacing:.04em;text-transform:uppercase}
+  .ezi-box p{margin:0;color:#d9cbb8}
+  .ezi-grid{display:flex;flex-wrap:wrap;gap:12px}
+  .ezi-card{width:210px;display:grid;gap:6px;cursor:pointer;font-size:13px}
+  .ezi-card .ezp-thumb{position:relative;width:210px;height:118px;border-radius:8px;overflow:hidden;border:2px solid #3fbf6f;background:#000}
+  .ezi-card .ezp-thumb .ezp-stage{transform:scale(.109375)}
+  .ezi-card.off .ezp-thumb{border-color:#555;opacity:.35}
+  .ezi-card label{display:flex;gap:8px;align-items:center;cursor:pointer}
+  .ezi-tick{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+  .ezi-tick li{padding:8px 12px;border-radius:8px;background:rgba(255,255,255,.06)}
+  .ezi-warn{padding:10px 14px;border-radius:10px;background:rgba(245,124,31,.15);border:1px solid rgba(245,124,31,.5)}
+  .ezi-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;position:sticky;bottom:-22px;padding:12px 0 2px;background:#17110d}
+  .ezi-row button{font:700 16px "Segoe UI",sans-serif;padding:12px 22px;border-radius:999px;border:1px solid #6b5a4a;background:#2a211b;color:#fff7e8;cursor:pointer}
+  .ezi-row button.go{background:linear-gradient(180deg,#ffb35c,#f57c1f);color:#1a0d02;border:0}
+  `;
+  function intervalCheck(opts = {}) {
+    css('ezp-css', PROMO_CSS); css('ezi-css', CHECK_CSS);
+    return new Promise(resolve => {
+      const back = document.createElement('div');
+      back.className = 'ezi-back'; back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true');
+      back.innerHTML = '<div class="ezi-box"><p>Loading tonight\'s adverts…</p></div>';
+      document.body.appendChild(back);
+      const box = back.firstChild;
+      let p = null, t = null;
+      const done = ok => { back.remove(); removeEventListener('keydown', key); resolve(ok); };
+      const key = e => { if (e.key === 'Escape') done(false); };
+      addEventListener('keydown', key);
+      const save = async () => { const r = await post('/venue/promos/save', { on: p.on, seconds: p.seconds, gap: p.gap, mix: p.mix, slides: p.slides }); if (r.ok) p = r.promos; draw(); };
+      function draw() {
+        const shown = p.slides.filter(s => s.on).length;
+        box.innerHTML = `
+          <h2>${esc(opts.title || 'Interval: check the adverts')}</h2>
+          <p>${esc(opts.what || 'These go on the big screen during the interval. Untick anything that is wrong for tonight, then start the interval.')}</p>
+          ${p.on ? '' : `<p class="ezi-warn">Promo slides are switched off. <label><input type="checkbox" id="ezi-on"> Switch them on for the interval</label></p>`}
+          <h3>Slideshow (${shown} of ${p.slides.length} showing)${p.venueName ? ' for ' + esc(p.venueName) : ''}</h3>
+          <div class="ezi-grid">${p.slides.map((s, i) => `
+            <div class="ezi-card ${s.on ? '' : 'off'}" data-i="${i}">
+              <div class="ezp-thumb"><div class="ezp-stage">${promoSlideHtml(s)}</div></div>
+              <label><input type="checkbox" ${s.on ? 'checked' : ''} data-i="${i}"> ${s.on ? 'Show' : 'Hidden'}${s.main ? ': ' + esc(s.main) : ''}</label></div>`).join('')
+            || '<p>No promo slides yet. Add them in the Promos panel or EZTiger Home.</p>'}</div>
+          <h3>Ticker tape</h3>
+          ${t && t.items.length ? `<ul class="ezi-tick">${t.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+            <p>Ticker messages are changed in EZTiger Home or EZTiger Bar (with a PIN).</p>` : '<p>No ticker messages on at the moment.</p>'}
+          <div class="ezi-row"><button type="button" data-no>Not now</button><button type="button" class="go" data-go>${esc(opts.go || '▶ Start the interval')}</button></div>`;
+        box.querySelectorAll('input[data-i]').forEach(c => c.onchange = () => { p.slides[+c.dataset.i].on = c.checked; save(); });
+        const on = box.querySelector('#ezi-on'); if (on) on.onchange = () => { p.on = on.checked; save(); };
+        box.querySelector('[data-no]').onclick = () => done(false);
+        box.querySelector('[data-go]').onclick = () => done(true);
+        box.querySelector('[data-go]').focus();
+      }
+      Promise.all([
+        fetch('/venue/promos.json', { cache: 'no-store' }).then(r => r.json()),
+        fetch('/venue/ticker.json', { cache: 'no-store' }).then(r => r.json()).catch(() => ({})),
+      ]).then(([a, b]) => { p = a; t = (b && b.ticker) || null; draw(); })
+        .catch(() => { box.innerHTML = '<p>The adverts could not be loaded.</p><div class="ezi-row"><button type="button" class="go" data-go>Start the interval anyway</button><button type="button" data-no>Not now</button></div>';
+          box.querySelector('[data-go]').onclick = () => done(true); box.querySelector('[data-no]').onclick = () => done(false); });
+    });
+  }
+
+  window.EZVenue = { get, watch, applyScreen, badgeHtml, brand, panel, promoPanel, promoShow, promoSlideHtml, ticker, intervalCheck, get current() { return last; } };
 })();

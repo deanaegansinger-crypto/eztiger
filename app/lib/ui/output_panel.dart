@@ -6,6 +6,7 @@ import '../platform.dart';
 import '../player.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'interval_check.dart';
 import 'logo.dart';
 
 /// What the singers see: the CDG lyrics screen or the karaoke video.
@@ -149,6 +150,33 @@ class _OutputPanelState extends State<OutputPanel> {
                                   Text(
                                     second.isOpen ? 'On 2nd screen' : '2nd screen',
                                     style: TextStyle(fontSize: 11, color: second.isOpen ? EzColors.cyan : null),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      // An interval: the venue's adverts and the ticker on the second screen, checked first in a pop-up.
+                      if (AppScope.secondScreenOf(context) case final second? when second.isOpen)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 10),
+                          child: Tooltip(
+                            message: second.interval
+                                ? 'End the interval: back to the lyrics and "up next"'
+                                : 'Take an interval: check the adverts and ticker, then show them on the second screen',
+                            child: InkWell(
+                              key: const Key('interval-toggle'),
+                              onTap: () async {
+                                if (second.interval) return second.setInterval(false);
+                                if (await showIntervalCheck(context)) second.setInterval(true);
+                              },
+                              child: Row(
+                                children: [
+                                  Icon(Icons.local_cafe, size: 16, color: second.interval ? EzColors.brass : null),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    second.interval ? 'Interval on' : 'Interval',
+                                    style: TextStyle(fontSize: 11, color: second.interval ? EzColors.brass : null),
                                   ),
                                 ],
                               ),
