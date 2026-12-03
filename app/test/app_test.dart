@@ -1842,7 +1842,9 @@ void main() {
     expect(find.byKey(const Key('zoom-albums')), findsOneWidget);
     expect(find.textContaining('Keeping your collection up to date'), findsOneWidget);
     await tester.tap(find.byKey(const Key('main-menu')));
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byKey(const Key('menu-zoom')), findsOneWidget);
   });
 
