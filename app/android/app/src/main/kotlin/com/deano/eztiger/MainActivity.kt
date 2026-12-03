@@ -1,6 +1,8 @@
 package com.deano.eztiger
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
@@ -17,6 +19,15 @@ class MainActivity : FlutterActivity() {
                     result.success(storageVolumes())
                 } catch (e: Exception) {
                     result.error("volumes", e.message, null)
+                }
+            } else if (call.method == "openUrl") {
+                // A web link (e.g. where to buy new karaoke albums) in the phone's browser.
+                try {
+                    val url = call.argument<String>("url") ?: ""
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.success(false)
                 }
             } else {
                 result.notImplemented()

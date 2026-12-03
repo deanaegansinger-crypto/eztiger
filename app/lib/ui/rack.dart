@@ -32,6 +32,7 @@ import 'lyrics_delay.dart';
 import 'transfer_dialogs.dart';
 import '../venue.dart';
 import 'venue_dialog.dart';
+import 'zoom_link.dart';
 
 /// The left column of the mockup: player, settings, library, search and
 /// results.
@@ -244,6 +245,13 @@ class _MainMenu extends StatelessWidget {
           key: Key('read-me'),
           value: 'readme',
           child: Row(children: [Icon(Icons.help_outline, size: 18), SizedBox(width: 10), Text('Read me')]),
+        ),
+        const PopupMenuItem(
+          key: Key('menu-zoom'),
+          value: 'zoom',
+          child: Row(
+            children: [Icon(Icons.shopping_bag_outlined, size: 18), SizedBox(width: 10), Text('New karaoke albums (Zoom) ↗')],
+          ),
         ),
         const PopupMenuItem(
           value: 'stage',
@@ -578,6 +586,8 @@ class _MainMenu extends StatelessWidget {
           _pickSkin(context, s);
         } else if (c == 'readme') {
           showReadMe(context);
+        } else if (c == 'zoom') {
+          openZoomAlbums(context);
         } else if (c == 'songbook') {
           showSongbook(context);
         } else if (c == 'requests') {
@@ -1127,6 +1137,8 @@ class _LibraryTabsState extends State<LibraryTabs> {
               child: tab == 0 ? const FolderTree() : const PlaylistsPanel(),
             ),
           ),
+          // Recommended place to buy new karaoke albums.
+          const ZoomAlbumsLink(),
         ],
       ],
     );
