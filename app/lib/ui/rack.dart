@@ -250,7 +250,11 @@ class _MainMenu extends StatelessWidget {
           key: Key('menu-zoom'),
           value: 'zoom',
           child: Row(
-            children: [Icon(Icons.shopping_bag_outlined, size: 18), SizedBox(width: 10), Text('New karaoke albums (Zoom) ↗')],
+            children: [
+              Icon(Icons.shopping_bag_outlined, size: 18),
+              SizedBox(width: 10),
+              Flexible(child: Text('Zoom albums ↗', overflow: TextOverflow.ellipsis)),
+            ],
           ),
         ),
         const PopupMenuItem(
