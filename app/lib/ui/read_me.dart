@@ -61,6 +61,20 @@ Future<void> showReadMe(BuildContext context) => showDialog<void>(
                     ),
                   ),
               ],
+              // The same wording as the website's terms page (terms.html#music-licensing).
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: HeadText('Music licensing', color: EzColors.brass),
+              ),
+              const Text(
+                'EZTiger is software for playing audio and video. It does not include any music, karaoke tracks or '
+                'music videos, and an EZTiger licence gives no rights to play them in public. The operator is '
+                'responsible for getting all content from legal sources and for holding every licence needed to play '
+                'it in public where they operate, such as TheMusicLicence from PPL PRS in the UK, or the equivalent '
+                'bodies elsewhere. EZTiger Entertainments accepts no responsibility for these licences or for the '
+                'content played. Full wording: eztigerentertainments.co.uk/terms.html',
+                style: TextStyle(fontSize: 13, height: 1.3),
+              ),
               // Who to ask: the same details as the website's footer.
               Padding(
                 padding: const EdgeInsets.only(top: 14),
