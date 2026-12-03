@@ -37,17 +37,23 @@ Future<void> openZoomAlbums(BuildContext context) async {
   );
 }
 
-/// "ZOOM KARAOKE" in Zoom's yellow on black, standing in for their logo.
+/// Zoom Karaoke's logo (white and yellow, so it sits on black).
 class ZoomBadge extends StatelessWidget {
-  const ZoomBadge({super.key, this.size = 10});
-  final double size;
+  const ZoomBadge({super.key, this.height = 22});
+  final double height;
   @override
   Widget build(BuildContext context) => Container(
-    padding: EdgeInsets.symmetric(horizontal: size * 0.6, vertical: size * 0.2),
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
     decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(4)),
-    child: Text(
-      'ZOOM KARAOKE',
-      style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, color: const Color(0xFFF5C400), letterSpacing: 1),
+    child: Image.asset(
+      'assets/zoom-karaoke-logo.png',
+      height: height,
+      semanticLabel: 'Zoom Karaoke',
+      // If the picture can't load, the name in Zoom's yellow instead.
+      errorBuilder: (_, _, _) => const Text(
+        'ZOOM KARAOKE',
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFFF5C400), letterSpacing: 1),
+      ),
     ),
   );
 }
