@@ -135,7 +135,7 @@ class _VenueDialogState extends State<VenueDialog> {
             children: [
               Text(
                 'Put the venue\'s name, logo and photos on the second screen and the singers\' request page, with its '
-                'food, drink and activity offers between singers. EZTiger shrinks to "Powered by EZTiger Entertainments".',
+                'food, drink and activity offers in your intervals. EZTiger shrinks to "Powered by EZTiger Entertainments".',
                 style: TextStyle(fontSize: 13, color: EzColors.vfdSub),
               ),
               const SizedBox(height: 8),

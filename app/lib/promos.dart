@@ -5,8 +5,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-/// Promo slides between acts: the venue's food, drink and activity offers on
-/// the second screen between singers.
+/// Promo slides in an interval: the venue's food, drink and activity offers on
+/// the second screen. During the show the screen stays on the lyrics and "up
+/// next"; the host starts an interval (and checks the slides first) for these.
 ///
 /// They are the same slides Music Bingo and Quiz Night show, kept in
 /// Documents\EZTiger Venues: the chosen venue's `promos.json` (pictures in its
@@ -72,17 +73,55 @@ Map<String, dynamic>? _readJson(String path) {
   }
 }
 
-/// Reads the promos in use now; an empty, switched-off set if there are none.
-PromoSet readPromos([String? venues]) {
+/// The folder holding the promos in use now: the chosen venue's, or `_promos`. Null where there is no venues folder.
+String? promoFolder([String? venues]) {
   final root = venues ?? venuesFolder();
-  if (root == null) return PromoSet();
+  if (root == null) return null;
   final sep = Platform.pathSeparator;
-  var dir = '$root${sep}_promos';
   final venue = '${_readJson('$root${sep}active.json')?['venue'] ?? ''}';
   if (venue.isNotEmpty) {
     final d = '$root$sep${venueFolderName(venue)}';
-    if (File('$d${sep}venue.json').existsSync()) dir = d;
+    if (File('$d${sep}venue.json').existsSync()) return d;
   }
+  return '$root${sep}_promos';
+}
+
+/// Every slide in use now, shown or hidden, for the interval check: (whether promos are on, the slides as stored,
+/// where the pictures are).
+({bool on, List<Map<String, dynamic>> slides, String folder}) readPromoList([String? venues]) {
+  final dir = promoFolder(venues);
+  if (dir == null) return (on: false, slides: const [], folder: '');
+  final j = _readJson('$dir${Platform.pathSeparator}promos.json') ?? const {};
+  final slides = [for (final s in (j['slides'] as List? ?? const [])) if (s is Map) Map<String, dynamic>.from(s)];
+  return (on: j['on'] != false, slides: slides, folder: '$dir${Platform.pathSeparator}promos');
+}
+
+/// Shows or hides one slide (by id), or switches the promos on or off, in the same promos.json the other apps use.
+bool savePromoChoice({String? id, bool? shown, bool? promosOn, String? venues}) {
+  final dir = promoFolder(venues);
+  if (dir == null) return false;
+  final f = File('$dir${Platform.pathSeparator}promos.json');
+  final j = _readJson(f.path);
+  if (j == null) return false;
+  if (promosOn != null) j['on'] = promosOn;
+  if (id != null && shown != null) {
+    for (final s in (j['slides'] as List? ?? const [])) {
+      if (s is Map && '${s['id']}' == id) s['on'] = shown;
+    }
+  }
+  try {
+    f.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(j));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Reads the promos in use now; an empty, switched-off set if there are none.
+PromoSet readPromos([String? venues]) {
+  final dir = promoFolder(venues);
+  if (dir == null) return PromoSet();
+  final sep = Platform.pathSeparator;
   final j = _readJson('$dir${sep}promos.json');
   if (j == null) return PromoSet();
   final pics = '$dir${sep}promos';

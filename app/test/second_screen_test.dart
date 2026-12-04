@@ -37,8 +37,16 @@ void main() {
     await second.open();
     expect(second.isOpen, isTrue);
     await Future<void>.delayed(const Duration(milliseconds: 250));
-    expect(lines.map((m) => m['m']), containsAllInOrder(['track', 'clock']));
-    expect(lines.first['a'], containsPair('cdg', null));
+    expect(lines.map((m) => m['m']), containsAllInOrder(['interval', 'track', 'clock']));
+    expect(lines.firstWhere((m) => m['m'] == 'track')['a'], containsPair('cdg', null));
+    // The show screen by default: no interval (adverts and ticker) until the host starts one.
+    expect(lines.first, {'m': 'interval', 'a': {'on': false}});
+    second.setInterval(true);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(lines.where((m) => m['m'] == 'interval').last['a'], {'on': true});
+    second.setInterval(false);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(lines.where((m) => m['m'] == 'interval').last['a'], {'on': false});
 
     // Only small messages, a few a second: no pictures.
     lines.clear();
