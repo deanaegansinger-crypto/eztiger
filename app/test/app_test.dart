@@ -1837,6 +1837,17 @@ void main() {
     expect(state.libraryCollapsed, isFalse);
   });
 
+  testWidgets('the main screen links to Zoom\'s downloadable karaoke albums', (tester) async {
+    await pumpApp(tester);
+    expect(find.byKey(const Key('zoom-albums')), findsOneWidget);
+    expect(find.textContaining('Keeping your collection up to date'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('main-menu')));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byKey(const Key('menu-zoom')), findsOneWidget);
+  });
+
   testWidgets('stage view: move and remove queued songs, and Single/Autoplay', (tester) async {
     await pumpApp(tester);
     final tracks = state.results.map((g) => g.primary).toList();
