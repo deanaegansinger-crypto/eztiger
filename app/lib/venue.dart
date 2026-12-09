@@ -53,9 +53,9 @@ class EzApp {
 
 /// The three apps, and where each is usually installed.
 const ezAppNames = {
-  'karaoke': 'EZTiger Pro karaoke',
-  'bingo': 'Music Bingo',
-  'quiz': 'EZTiger Quiz Night',
+  'karaoke': 'EZTiger Pro Karaoke',
+  'bingo': 'EZTiger Music Bingo',
+  'quiz': 'EZTiger Games',
 };
 
 const _imageTypes = {'.png', '.jpg', '.jpeg', '.webp', '.gif'};

@@ -150,7 +150,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('venue-dialog')), findsOneWidget);
     expect(find.textContaining('Music Bingo: found, sharing these venues (used today)'), findsOneWidget);
-    expect(find.textContaining('EZTiger Quiz Night: not on this PC'), findsOneWidget);
+    expect(find.textContaining('EZTiger Games: not on this PC'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('venue-name')), 'Seaview Holiday Park');
     await tester.enterText(find.byKey(const Key('venue-tagline')), 'Karaoke every Friday');

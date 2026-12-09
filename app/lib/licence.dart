@@ -143,7 +143,7 @@ class Licence extends ChangeNotifier {
 
   /// A short line for the brand row and the menu.
   String get summary {
-    if (licensed) return 'EZTiger Pro, licensed';
+    if (licensed) return 'EZTiger Pro Karaoke, licensed';
     if (onTrial) return 'Pro trial: $trialDaysLeft day${trialDaysLeft == 1 ? '' : 's'} left';
     return 'Pro trial ended: EZTiger is running as Basic';
   }
