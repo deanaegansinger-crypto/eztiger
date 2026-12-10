@@ -173,7 +173,7 @@
   }
 
   /* The EZTiger apps on this PC sharing the venues (each says so in apps.json when it opens). */
-  const APP_NAMES = { karaoke: 'EZTiger Pro Karaoke', bingo: 'Music Bingo', quiz: 'EZTiger Games' };
+  const APP_NAMES = { karaoke: 'EZTiger Pro Karaoke', bingo: 'EZTiger Music Bingo', quiz: 'EZTiger Games' };
   function appsHtml(apps) {
     const found = Object.fromEntries(apps.map(a => [a.key, a]));
     const when = s => {

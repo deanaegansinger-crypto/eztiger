@@ -1666,7 +1666,7 @@ void main() {
     }
     await tester.tap(find.byKey(const Key('read-me')));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('EZTiger Pro · Read me'), findsOneWidget);
+    expect(find.text('EZTiger Pro Karaoke · Read me'), findsOneWidget);
     expect(find.textContaining('Autocue loads the next song'), findsOneWidget);
     expect(find.textContaining('Claude created'), findsNothing);
     // The keyboard shortcuts sit folded at the top and open on a click.
@@ -1694,7 +1694,7 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('EZTiger Pro · Read me'), findsNothing);
+    expect(find.text('EZTiger Pro Karaoke · Read me'), findsNothing);
   });
 
   testWidgets('tablet: press and hold drags a song to the queue, or opens the menu', (tester) async {

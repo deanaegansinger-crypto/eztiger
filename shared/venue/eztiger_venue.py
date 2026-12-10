@@ -234,7 +234,7 @@ def state():
 # Each EZTiger app works on its own. When several are on one PC they share the venues, and each says it is
 # there in EZTiger Venues\apps.json when it opens, so every venue panel can list the others.
 
-APP_NAMES = {'karaoke': 'EZTiger Pro Karaoke', 'bingo': 'Music Bingo', 'quiz': 'EZTiger Games'}
+APP_NAMES = {'karaoke': 'EZTiger Pro Karaoke', 'bingo': 'EZTiger Music Bingo', 'quiz': 'EZTiger Games'}
 
 
 def register_app(key, version='', path=None):
@@ -267,7 +267,9 @@ def installed_paths(env=None):
                     os.path.join(env.get('ProgramFiles(x86)') or r'C:\Program Files (x86)', 'EZtiger', 'eztiger.exe')],
         'bingo': [os.path.join(home, 'Downloads', 'Music Bingo', 'Music Bingo.exe'),
                   os.path.join(start, 'Music Bingo.lnk'), os.path.join(home, 'Desktop', 'Music Bingo.lnk')],
-        'quiz': [os.path.join(home, 'Downloads', 'EZTiger Quiz', 'EZTiger Quiz.exe'),
+        'quiz': [os.path.join(home, 'Downloads', 'EZTiger Games', 'EZTiger Games.exe'),
+                 os.path.join(start, 'EZTiger Games.lnk'), os.path.join(home, 'Desktop', 'EZTiger Games.lnk'),
+                 os.path.join(home, 'Downloads', 'EZTiger Quiz', 'EZTiger Quiz.exe'),  # before the rename to EZTiger Games
                  os.path.join(start, 'EZTiger Quiz.lnk'), os.path.join(home, 'Desktop', 'EZTiger Quiz.lnk')],
     }
     return {k: next(p for p in ps if os.path.exists(p)) for k, ps in places.items() if any(os.path.exists(p) for p in ps)}
@@ -280,7 +282,7 @@ def apps(env=None):
     for k, v in ((cur.get('apps') or {}) if isinstance(cur, dict) else {}).items():
         if not isinstance(v, dict) or (v.get('path') and not os.path.exists(v['path'])):
             continue          # uninstalled since
-        out[k] = {'key': k, 'name': v.get('name') or APP_NAMES.get(k, k), 'version': v.get('version') or '',
+        out[k] = {'key': k, 'name': APP_NAMES.get(k) or v.get('name') or k, 'version': v.get('version') or '',
                   'path': v.get('path') or '', 'seen': v.get('seen') or ''}
     for k, p in installed_paths(env).items():
         out.setdefault(k, {'key': k, 'name': APP_NAMES[k], 'version': '', 'path': p, 'seen': ''})
