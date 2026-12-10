@@ -4,3 +4,5 @@ build/
 *.db-wal
 *.db-shm
 installer/Output/
+
+__pycache__/

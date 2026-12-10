@@ -18,6 +18,7 @@ import 'request_page.dart';
 import 'show_plan.dart';
 import 'song_requests.dart';
 import 'sync.dart';
+import 'venue.dart';
 import 'vocal_remover.dart';
 import 'ui/common.dart' show SongDrag;
 
@@ -451,6 +452,7 @@ class AppState extends ChangeNotifier {
       onlineRequestsLink = m['onlineRequestsLink'] as String? ?? onlineRequestsLink;
       transferHost = m['transferHost'] as String? ?? transferHost;
       previewDevice = m['previewDevice'] as String? ?? previewDevice;
+      importsFolder = m['importsFolder'] as String? ?? importsFolder;
       libraryCollapsed = m['libraryCollapsed'] as bool? ?? libraryCollapsed;
       lockEnabled = m['lockEnabled'] as bool? ?? lockEnabled;
       doubleClickToQueue = m['doubleClickToQueue'] as bool? ?? doubleClickToQueue;
@@ -516,6 +518,7 @@ class AppState extends ChangeNotifier {
       'onlineRequestsLink': onlineRequestsLink,
       'transferHost': transferHost,
       'previewDevice': previewDevice,
+      'importsFolder': importsFolder,
       'libraryCollapsed': libraryCollapsed,
       'lockEnabled': lockEnabled,
       'doubleClickToQueue': doubleClickToQueue,
@@ -769,6 +772,31 @@ class AppState extends ChangeNotifier {
   }
 
   /// Pro: mixes into the next song now, over the crossfade time.
+  /// Pro, 2 decks, before the live deck has started: plays the song waiting
+  /// on the other deck first. The decks swap, that song moves up to before
+  /// the other in Tonight's playlist, and the other waits as the next song
+  /// (it isn't marked sung).
+  Future<void> playWaitingFirst() async {
+    final sb = standby;
+    if (sb == null || engine.playing || _fading || sb.current == null) return;
+    await _standbyChain;
+    final first = queue.where((e) => e.id == standbyQueueId).firstOrNull;
+    final second = queue.where((e) => e.id == nowPlayingQueueId).firstOrNull;
+    final old = engine;
+    _live = 1 - _live;
+    nowPlayingQueueId = first?.id;
+    standbyQueueId = second?.id;
+    _endFade();
+    await engine.matchLevel(old);
+    if (first != null && second != null && queue.indexOf(first) > queue.indexOf(second)) {
+      await db.queue.move(first.id, queue.indexOf(second));
+      await _reloadQueue();
+    }
+    notifyListeners();
+    await engine.play();
+    await _cueStandby();
+  }
+
   Future<void> mixNow() async {
     if (_fading || engine.current == null || upNext == null) return;
     if (!engine.playing) return next(fadeIn: null);
@@ -1030,10 +1058,12 @@ class AppState extends ChangeNotifier {
 
   // --------------------------------------------------------------- queue
 
-  Future<void> enqueue(Track t, {String? singer}) async {
-    await db.queue.add(t.id, singer: singer);
+  /// Adds [t] to the bottom of Tonight's playlist; returns its queue id.
+  Future<int> enqueue(Track t, {String? singer}) async {
+    final id = await db.queue.add(t.id, singer: singer);
     await _reloadQueue();
     await _autocue();
+    return id;
   }
 
   /// Called once the window is on screen: cues the queue left from last
@@ -1046,9 +1076,14 @@ class AppState extends ChangeNotifier {
       final last = jsonDecode(await db.getMeta('last_loaded') ?? '{}') as Map<String, dynamic>;
       final entry = queue.where((e) => e.id == last['queue']).firstOrNull;
       final track = last['track'] is int ? await db.tracks.byId(last['track'] as int) : null;
-      if (entry != null) {
+      // Tonight's playlist sets the order: the song loaded last time comes
+      // back only if it is the first still to sing. (A song cued ahead of its
+      // turn used to come back on the live deck, with the one before it
+      // waiting on the other deck: the wrong way round.)
+      final first = queue.where((e) => !e.played).firstOrNull;
+      if (entry != null && identical(entry, first)) {
         await _cue(entry, autostart: false);
-      } else if (track != null) {
+      } else if (first == null && track != null) {
         await playNow(track, autostart: false);
       }
     } catch (_) {
@@ -1137,6 +1172,40 @@ class AppState extends ChangeNotifier {
   String? importsRootOverride;
   String get importsRoot {
     if (importsRootOverride != null) return importsRootOverride!;
+    if (importsFolder.isNotEmpty) return importsFolder;
+    return defaultImportsRoot;
+  }
+
+  /// Where the host chose for received songs ("" for the usual place):
+  /// always an "EZTiger imports" folder, inside the folder they picked.
+  String importsFolder = '';
+
+  /// Received songs go in an "EZTiger imports" folder inside [chosen] (on
+  /// the tablet, an SD card or a USB stick); "" goes back to the usual
+  /// place. Returns false, changing nothing, if the songs can't be saved
+  /// there (Android keeps some SD cards read-only).
+  bool setImportsFolder(String chosen) {
+    var folder = chosen.trim();
+    if (folder.isNotEmpty && p.basename(folder).toLowerCase() != 'eztiger imports') {
+      folder = p.join(folder, 'EZTiger imports');
+    }
+    if (folder.isNotEmpty) {
+      try {
+        Directory(folder).createSync(recursive: true);
+        final probe = File(p.join(folder, '.eztiger-write-test'));
+        probe.writeAsStringSync('ok');
+        probe.deleteSync();
+      } catch (_) {
+        return false;
+      }
+    }
+    importsFolder = folder;
+    notifyListeners();
+    return true;
+  }
+
+  /// The usual place for received songs: beside the library, or Music.
+  String get defaultImportsRoot {
     final first = roots.firstOrNull?.path;
     if (first != null) {
       final volume = RegExp(r'^(/storage/[^/]+(?:/0)?)').firstMatch(first)?.group(1);
@@ -1458,6 +1527,43 @@ class AppState extends ChangeNotifier {
     await preview?.setDevice(id);
   }
 
+  /// A playlist sent back from the tablet (the list from [playlistBack]):
+  /// its songs are found in this library by file name, then by title and
+  /// artist, and it replaces the playlist of the same name with the
+  /// tablet's running order and keys; or, with [keepBoth], comes in beside
+  /// it under a dated name. Returns a line saying what happened.
+  Future<String> takePlaylistBack(Map<String, dynamic> list, {bool keepBoth = false}) async {
+    final base = '${list['name'] ?? ''}'.trim().isEmpty ? 'From the tablet' : '${list['name']}'.trim();
+    final name = keepBoth ? labelledName(base) : base;
+    final found = await matchBack(db, [for (final s in (list['songs'] as List? ?? const [])) (s as Map).cast<String, dynamic>()]);
+    for (final MapEntry(key: path, value: k) in found.keys.entries) {
+      keyShifts[path] = k.clamp(KaraokeEngine.minKey, KaraokeEngine.maxKey);
+    }
+    if (found.keys.isNotEmpty) await db.setMeta('key_shifts', jsonEncode(keyShifts));
+    final had = hasPlaylistNamed(name);
+    ShowPlan? plan; // a replaced playlist keeps its show plan (intervals, notes)
+    for (final old in await db.playlists.all()) {
+      if (old.name.toLowerCase() == name.toLowerCase()) {
+        plan ??= showPlans.remove(old.id);
+        await db.playlists.delete(old.id);
+      }
+    }
+    final id = await db.playlists.create(name);
+    await db.playlists.addAll(id, found.ids);
+    if (plan != null) {
+      showPlans[id] = plan;
+      await _saveShows();
+    }
+    await _reloadPlaylists();
+    final n = found.ids.length;
+    status = '✓ ★ $name ${had ? 'updated' : 'added'} from the tablet: $n song${n == 1 ? '' : 's'}'
+        '${found.keys.isEmpty ? '' : ', ${found.keys.length} key change${found.keys.length == 1 ? '' : 's'}'}'
+        '${found.missing.isEmpty ? '' : '. Not found on this PC: ${found.missing.take(5).join(', ')}'
+            '${found.missing.length > 5 ? ' and ${found.missing.length - 5} more' : ''}'}';
+    notifyListeners();
+    return status;
+  }
+
   // ------------------------------------------------- remove vocals (AI)
 
   /// Pro on Windows: makes AI instrumentals (see [VocalRemover]); null when
@@ -1665,14 +1771,34 @@ class AppState extends ChangeNotifier {
         (title: r.title, artist: r.artist, brand: brandOf(r.folder, rootPaths), code: p.basename(r.folder)),
     ];
     if (songs.isEmpty) throw StateError('Add your karaoke folder first: the request page lists its songs.');
-    final name = songbookTitle.trim().isEmpty ? 'EZTiger Karaoke' : songbookTitle.trim();
+    var name = songbookTitle.trim().isEmpty ? 'EZTiger Karaoke' : songbookTitle.trim();
+    var logoBytes = logo.existsSync() ? logo.readAsBytesSync() : null;
+    var logoType = 'image/png';
+    // ☰ Menu → Venue branding: the page shows the venue's name and logo, "Powered by EZTiger Entertainments" below.
+    Venue? venue;
+    try {
+      venue = isPro ? VenueStore().active() : null;
+    } catch (_) {}
+    if (venue != null) {
+      name = venue.name;
+      if (venue.logoPath case final l?) {
+        try {
+          logoBytes = File(l).readAsBytesSync();
+          final ext = p.extension(l).toLowerCase();
+          logoType = ext == '.jpg' || ext == '.jpeg' ? 'image/jpeg' : ext == '.webp' ? 'image/webp' : ext == '.gif' ? 'image/gif' : 'image/png';
+        } catch (_) {}
+      }
+    }
     final page = requestPageHtml(
       template: template.readAsStringSync(),
       name: name,
-      logoBase64: logo.existsSync() ? base64Encode(logo.readAsBytesSync()) : '',
+      logoBase64: logoBytes != null ? base64Encode(logoBytes) : '',
       skin: skin,
       lightScreen: !dark,
       songs: songs,
+      venue: venue != null,
+      logoType: logoType,
+      tagline: venue?.tagline ?? '',
     );
     if (online != null && online.online) {
       // The online request list: put the page with this library's songs on it,
@@ -1789,6 +1915,7 @@ class AppState extends ChangeNotifier {
     if (RequestServer.parse(requestsLink)?.online ?? false) onlineRequestsLink = requestsLink;
     _tellDesktopIcon();
     _requestsTaken.clear();
+    _sentDjEntries = '';
     notifyListeners();
     startSongRequests();
   }
@@ -1817,7 +1944,7 @@ class AppState extends ChangeNotifier {
         if (_disposed) return;
         if (!_requestsTaken.containsKey(r.id)) {
           final t = await findRequestedSong(r);
-          if (t != null) await enqueue(t, singer: r.singer.isEmpty ? null : r.singer);
+          if (t != null) _fromRequests.add(await enqueue(t, singer: r.singer.isEmpty ? null : r.singer));
           _requestsTaken[r.id] = t != null;
           status = t != null
               ? '🎤 From the request list: ${r.singer.isEmpty ? '' : '${r.singer} – '}${t.title}'
@@ -1826,12 +1953,50 @@ class AppState extends ChangeNotifier {
         }
         await server.collected(http, r.id, found: _requestsTaken[r.id]!);
       }
+      await _syncDjEntries(server, http);
     } on RequestServerRefused {
       _setRequestsState(RequestsState.needsCode);
     } catch (_) {
       _setRequestsState(RequestsState.unreachable);
     } finally {
       _requestsBusy = false;
+    }
+  }
+
+  /// Tonight's playlist entries that came from the request list (already on it).
+  final Set<int> _fromRequests = {};
+
+  /// What was last sent with [_syncDjEntries], so it is only sent on a change.
+  String _sentDjEntries = '';
+
+  /// The songs in Tonight's playlist with a singer's name that the DJ added
+  /// here (a paper slip, say), for the request list's singing queue, where
+  /// they show shaded as the DJ's. Songs without a singer (background music)
+  /// stay off it. The request list also skips any that match a singer's own
+  /// request, so a request isn't shown twice after EZTiger restarts.
+  List<Map<String, Object?>> get djEntries => [
+    for (final e in queue)
+      if ((e.singer ?? '').trim().isNotEmpty && !_fromRequests.contains(e.id))
+        {
+          'id': e.id,
+          'singer': e.singer!.trim(),
+          'title': e.track.title,
+          'artist': e.track.artist ?? '',
+          'played': e.played,
+        },
+  ];
+
+  Future<void> _syncDjEntries(RequestServer server, HttpClient http) async {
+    final items = djEntries;
+    final sent = jsonEncode(items);
+    if (sent == _sentDjEntries) return;
+    try {
+      await server.syncDjEntries(http, items);
+      _sentDjEntries = sent;
+    } on RequestServerRefused {
+      rethrow;
+    } catch (_) {
+      // Try again on the next check; requests still come in meanwhile.
     }
   }
 

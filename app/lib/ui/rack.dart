@@ -31,6 +31,9 @@ import 'songbook_dialog.dart';
 import 'lyrics_delay.dart';
 import 'transfer_dialogs.dart';
 import 'show_planner.dart';
+import '../venue.dart';
+import 'venue_dialog.dart';
+import 'zoom_link.dart';
 
 /// The left column of the mockup: player, settings, library, search and
 /// results.
@@ -245,6 +248,17 @@ class _MainMenu extends StatelessWidget {
           child: Row(children: [Icon(Icons.help_outline, size: 18), SizedBox(width: 10), Text('Read me')]),
         ),
         const PopupMenuItem(
+          key: Key('menu-zoom'),
+          value: 'zoom',
+          child: Row(
+            children: [
+              Icon(Icons.shopping_bag_outlined, size: 18),
+              SizedBox(width: 10),
+              Flexible(child: Text('Zoom albums ↗', overflow: TextOverflow.ellipsis)),
+            ],
+          ),
+        ),
+        const PopupMenuItem(
           value: 'stage',
           child: Row(children: [Icon(Icons.mic_external_on, size: 18), SizedBox(width: 10), Text('Stage view')]),
         ),
@@ -409,6 +423,17 @@ class _MainMenu extends StatelessWidget {
               child: Row(children: [Icon(Icons.download, size: 18), SizedBox(width: 10), Text('Load sync file…')]),
             ),
           ],
+          // The PC: a playlist reordered on the tablet, sent back.
+          if (!touchUi && isPro)
+            const PopupMenuItem(
+              key: Key('receive-from-tablet'),
+              value: 'receive-from-tablet',
+              child: Row(children: [
+                Icon(Icons.move_to_inbox_outlined, size: 18),
+                SizedBox(width: 10),
+                Flexible(child: Text('📥 Receive from the tablet…')),
+              ]),
+            ),
           // The tablet: a playlist and its songs, exported by EZTiger Pro.
           if (touchUi) ...[
             const PopupMenuItem(
@@ -535,18 +560,47 @@ class _MainMenu extends StatelessWidget {
               ],
             ),
           ),
+        // Pro on the PC: the venue's name, logo, photos and promos (shared with Music Bingo and Quiz Night).
+        if (isPro && !touchUi && VenueStore().available) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            key: const Key('menu-venue'),
+            value: 'venue',
+            child: Row(
+              children: [
+                const Icon(Icons.storefront_outlined, size: 18),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text.rich(
+                    TextSpan(
+                      text: 'Venue branding & promos…',
+                      children: [
+                        if (VenueStore().active() case final v?)
+                          TextSpan(text: '  ${v.name}', style: TextStyle(fontSize: 12, color: EzColors.green)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
       onSelected: (c) {
         if (c == 'skins') {
           _pickSkin(context, s);
         } else if (c == 'readme') {
           showReadMe(context);
+        } else if (c == 'zoom') {
+          openZoomAlbums(context);
         } else if (c == 'songbook') {
           showSongbook(context);
         } else if (c == 'requests') {
           showSongRequests(context);
         } else if (c == 'start-requests') {
           startSongRequestList(context);
+        } else if (c == 'venue') {
+          showVenueBranding(context);
         } else if (c == 'disc-choices') {
           _pickDiscChoice(context, s);
         } else if (c == 'rescan') {
@@ -567,6 +621,8 @@ class _MainMenu extends StatelessWidget {
           importPlaylist(context);
         } else if (c == 'receive-playlist') {
           receivePlaylist(context);
+        } else if (c == 'receive-from-tablet') {
+          showReceiveFromTablet(context);
         } else if (c == 'licence') {
           showLicenceDialog(context, licence!);
         } else if (c == 'lock-enabled') {
@@ -1086,6 +1142,8 @@ class _LibraryTabsState extends State<LibraryTabs> {
               child: tab == 0 ? const FolderTree() : const PlaylistsPanel(),
             ),
           ),
+          // Recommended place to buy new karaoke albums.
+          const ZoomAlbumsLink(),
         ],
       ],
     );
@@ -1447,6 +1505,16 @@ class PlaylistsPanel extends StatelessWidget {
                     ),
                     const PopupMenuDivider(),
                   ],
+                  // Pro on the tablet: the running order and keys back to the PC.
+                  if (isPro && touchUi) ...[
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      key: Key('playlist-send-back'),
+                      value: 'send-back',
+                      child: Text('📶 Send back to the PC…'),
+                    ),
+                    const PopupMenuDivider(),
+                  ],
                   const PopupMenuItem(value: 'delete', child: Text('Delete playlist')),
                 ]);
                 switch (c) {
@@ -1466,6 +1534,8 @@ class PlaylistsPanel extends StatelessWidget {
                     if (context.mounted) await showExportPlaylist(context, p);
                   case 'send':
                     if (context.mounted) await showSendPlaylist(context, p);
+                  case 'send-back':
+                    if (context.mounted) await sendPlaylistBackToPc(context, p);
                   case 'delete':
                     await s.deletePlaylist(p);
                 }
