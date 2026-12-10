@@ -16,7 +16,7 @@ bool get builtAsPro => _builtAsPro || singerApp;
 bool isPro = builtAsPro;
 
 /// The app's name, as shown in the title bar and the Read me.
-String get editionName => isPro ? 'EZTiger Pro' : 'EZTiger Basic';
+String get editionName => isPro ? 'EZTiger Pro Karaoke' : 'EZTiger Basic';
 
 /// What the list of songs to sing tonight is called: "the queue" in Basic,
 /// "Tonight's playlist" in Pro (Dean's word for it).

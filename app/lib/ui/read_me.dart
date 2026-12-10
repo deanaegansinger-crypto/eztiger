@@ -295,7 +295,7 @@ const _singer = <(String, List<String>)>[
     'Welcome',
     [
       'EZTiger for singers plays your karaoke backing tracks (MP3 + CDG lyrics, or MP4 karaoke videos) on a tablet or phone, with the words big on screen, for singing at a gig or at home.',
-      'Plan the night on the PC with EZTiger Pro, send the playlist across, then sing from the Stage view with the tablet on the mic stand.',
+      'Plan the night on the PC with EZTiger Pro Karaoke, send the playlist across, then sing from the Stage view with the tablet on the mic stand.',
       'Everything you change is remembered: the songs, playlists, keys, volume and settings are there next time.',
     ],
   ),
@@ -311,7 +311,7 @@ const _singer = <(String, List<String>)>[
   (
     '2. Bring a playlist from the PC',
     [
-      'On the PC, in EZTiger Pro: right-click the playlist → 📶 Send to the tablet. It shows the PC\'s address and a 4-figure code.',
+      'On the PC, in EZTiger Pro Karaoke: right-click the playlist → 📶 Send to the tablet. It shows the PC\'s address and a 4-figure code.',
       'On the tablet or phone, on the same Wi-Fi: ☰ Menu → Receive from PC…, type the address (it\'s remembered) and the code, then Receive. The keyboard\'s Next goes to the code; its ✓ starts. "Save the songs to" shows where they go: Change… picks another folder, on the tablet or an SD card (they go in an EZTiger imports folder inside it), and Usual place goes back. It\'s remembered for next time.',
       'No Wi-Fi? On the PC choose 📤 Export to USB, SD card or Dropbox instead, then on the tablet ☰ Menu → Import playlist… and pick it.',
       'The songs, with their CDG lyrics, are copied into the EZTiger imports folder, and the playlist arrives with its running order and keys. "Transfer successful" shows when it\'s in, with Receive another (or Import another) for the next one.',

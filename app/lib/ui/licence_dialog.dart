@@ -50,7 +50,7 @@ class _LicenceDialogState extends State<_LicenceDialog> {
       _error = why;
     });
     if (why == null) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Thank you! EZTiger Pro is on.')));
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Thank you! EZTiger Pro Karaoke is on.')));
       Navigator.pop(context);
     }
   }
@@ -61,7 +61,7 @@ class _LicenceDialogState extends State<_LicenceDialog> {
     final ended = widget.trialJustEnded || l.trialEnded;
     return AlertDialog(
       key: const Key('licence-dialog'),
-      title: Text(l.licensed ? 'EZTiger Pro' : (ended ? 'Your Pro trial has ended' : 'EZTiger Pro trial')),
+      title: Text(l.licensed ? 'EZTiger Pro Karaoke' : (ended ? 'Your Pro trial has ended' : 'EZTiger Pro Karaoke trial')),
       content: SizedBox(
         width: 440,
         child: Column(
@@ -69,7 +69,7 @@ class _LicenceDialogState extends State<_LicenceDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (l.licensed)
-              const Text('This copy is licensed. Thank you for buying EZTiger Pro!')
+              const Text('This copy is licensed. Thank you for buying EZTiger Pro Karaoke!')
             else ...[
               Text(
                 ended
@@ -99,7 +99,7 @@ class _LicenceDialogState extends State<_LicenceDialog> {
       ),
       actions: [
         if (!l.licensed && Licence.buyUrl.isNotEmpty)
-          TextButton(onPressed: () => _open(Licence.buyUrl), child: const Text('Buy EZTiger Pro')),
+          TextButton(onPressed: () => _open(Licence.buyUrl), child: const Text('Buy EZTiger Pro Karaoke')),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: Text(l.licensed ? 'Close' : (ended ? 'Carry on with Basic' : 'Later')),

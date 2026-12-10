@@ -1523,7 +1523,7 @@ class AppState extends ChangeNotifier {
     final server = File(p.join(tools, 'request-server.ps1'));
     final online = RequestServer.parse(requestsLink);
     if (!template.existsSync() || (!server.existsSync() && !(online?.online ?? false))) {
-      throw StateError("The song-request list isn't installed with this copy of EZTiger. Reinstall EZTiger Pro.");
+      throw StateError("The song-request list isn't installed with this copy of EZTiger. Reinstall EZTiger Pro Karaoke.");
     }
     final logo = File(p.join(tools, 'eztiger-logo.png'));
     final rootPaths = roots.map((r) => r.path).toList();
