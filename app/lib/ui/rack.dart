@@ -1883,37 +1883,32 @@ class _ResultsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    Widget arrowed(String text, bool on, VoidCallback onTap, {Key? key}) => InkWell(
-      key: key,
-      onTap: onTap,
-      child: Row(
-        children: [
-          Flexible(child: HeadText(text, color: on ? EzColors.brass : null)),
-          if (on) Icon(Icons.arrow_downward, size: 11, color: EzColors.brass),
-        ],
-      ),
-    );
-    Widget sortable(String text, SearchSort by) => arrowed(text, s.sort == by && !(s.djOn && s.djSortBpm), () {
-      s.djSortBpm = false;
-      s.setSort(s.sort == by ? SearchSort.relevance : by);
-    });
+    Widget sortable(String text, SearchSort by) {
+      final on = s.sort == by && s.columnSort == null;
+      return InkWell(
+        onTap: () {
+          s.columnSort = null;
+          s.setSort(s.sort == by ? SearchSort.relevance : by);
+        },
+        child: Row(
+          children: [
+            Flexible(child: HeadText(text, color: on ? EzColors.brass : null)),
+            if (on) Icon(Icons.arrow_downward, size: 11, color: EzColors.brass),
+          ],
+        ),
+      );
+    }
+
+    // BPM, Key, Length and Last played sort the search (a playlist keeps
+    // its own order, for dragging).
+    final columnSorts = s.view == ResultsView.playlist ? null : s.sortByColumn;
+    final dj = s.djOn;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: context.ez.border)),
       ),
-      child: s.djOn
-          ? ColumnsHeader(
-              key: const Key('dj-header'),
-              table: 'dj',
-              columns: djColumns,
-              headings: {
-                'title': sortable('Title', SearchSort.title),
-                'artist': sortable('Artist', SearchSort.artist),
-                'bpm': arrowed('BPM', s.djSortBpm, () => s.setDjSortBpm(!s.djSortBpm), key: const Key('dj-sort-bpm')),
-              },
-            )
-          : songbookView(s)
+      child: songbookView(s)
           ? ColumnsHeader(
               key: const Key('songbook-header'),
               table: 'songbook',
@@ -1921,9 +1916,13 @@ class _ResultsHeader extends StatelessWidget {
               headings: {'song': sortable('Song', SearchSort.title)},
             )
           : ColumnsHeader(
-              table: 'results',
-              columns: resultColumns,
+              key: Key(dj ? 'dj-header' : 'results-header'),
+              table: dj ? 'dj' : 'results',
+              columns: dj ? djColumns : resultColumns,
               headings: {'title': sortable('Title', SearchSort.title), 'artist': sortable('Artist', SearchSort.artist)},
+              onSort: columnSorts,
+              sortedBy: s.columnSort,
+              sortDown: s.columnSortDown,
             ),
     );
   }
@@ -1980,7 +1979,7 @@ class _ResultRowState extends State<ResultRow> {
           table: s.djOn ? 'dj' : 'results',
           columns: s.djOn ? djColumns : resultColumns,
           cells: {
-            if (s.djOn) ..._djCells(context, s, t),
+            ...songInfoCells(context, s, t),
             'title': Text.rich(
               TextSpan(
                 children: [
@@ -2069,24 +2068,6 @@ class _ResultRowState extends State<ResultRow> {
             SizedBox(height: widget.discHeight, child: _VersionLine(track: v, number: k)),
       ],
     );
-  }
-
-  /// DJ mode's extra cells: BPM, key, length and when it last played.
-  Map<String, Widget> _djCells(BuildContext context, AppState s, Track t) {
-    final a = s.djAnalysis[t.path];
-    final len = s.lengthOfPath(t.path);
-    final played = s.djLastPlayed[t.id];
-    final dim = TextStyle(fontSize: 11, fontFamily: vfdFont, color: context.ez.textDim);
-    Widget cell(String text, {TextStyle? style, Key? key}) =>
-        Text(text, key: key, maxLines: 1, overflow: TextOverflow.ellipsis, style: style ?? dim);
-    return {
-      'bpm': cell(a == null ? '–' : '${a.bpmRounded}',
-          key: Key('dj-bpm-${t.id}'),
-          style: a == null ? dim : TextStyle(fontSize: 11, fontFamily: vfdFont, fontWeight: FontWeight.w700, color: EzColors.cyan)),
-      'key': cell(a?.key ?? '–', key: Key('dj-key-${t.id}')),
-      'length': cell(len == null ? '–' : fmt(len)),
-      'played': cell(played == null ? '' : lastPlayedText(played), key: Key('dj-played-${t.id}')),
-    };
   }
 
   /// The Songbook view's row: the title (big) over the artist, a chip for
@@ -2225,23 +2206,6 @@ Future<void> _brandPicked(BuildContext context, AppState s, Track t, Offset at) 
 /// The search list shows as a songbook: bigger rows (the search only, not a
 /// playlist or the songs sung).
 bool songbookView(AppState s) => !s.djOn && s.searchStyle == 'songbook' && s.view == ResultsView.search;
-
-/// When a song last played, short: "Tonight 21:40", "Yesterday", "3 days
-/// ago", "12 Oct".
-String lastPlayedText(DateTime at, {DateTime? now}) {
-  final n = now ?? DateTime.now();
-  final today = DateTime(n.year, n.month, n.day);
-  final day = DateTime(at.year, at.month, at.day);
-  final days = today.difference(day).inDays;
-  String two(int v) => v.toString().padLeft(2, '0');
-  // A night out runs past midnight: within the last 12 hours is "Tonight".
-  if (n.difference(at).inHours < 12 && !at.isAfter(n)) return 'Tonight ${two(at.hour)}:${two(at.minute)}';
-  if (days == 0) return 'Today ${two(at.hour)}:${two(at.minute)}';
-  if (days == 1) return 'Yesterday';
-  if (days < 7) return '$days days ago';
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return '${at.day} ${months[at.month - 1]}${at.year == n.year ? '' : ' ${at.year}'}';
-}
 
 /// One version (disc) of the picked song, under it in the search, with one
 /// click to load it now, put it next, or add it to the bottom of tonight's

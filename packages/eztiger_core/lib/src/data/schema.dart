@@ -19,7 +19,8 @@ library;
 ///    uses (meta 'names_from': 'tags', the usual, or 'files').
 /// 6: folders.songbook_private (kept out of the audience songbook and the
 ///    song-request page, and so is everything below it).
-const int schemaVersion = 6;
+/// 7: track_waveform and hot_cues (DJ mode's decks).
+const int schemaVersion = 7;
 
 const String songbookPrivateStatement = 'ALTER TABLE folders ADD COLUMN songbook_private INTEGER NOT NULL DEFAULT 0';
 
@@ -142,6 +143,29 @@ CREATE TABLE singer_history (
 )''',
   'CREATE INDEX idx_history_sung_at ON singer_history(sung_at)',
   trackAnalysisStatement,
+  ...djStatements,
+];
+
+/// DJ mode: each song's waveform, made the first time it loads on a deck
+/// (by path, like [trackAnalysisStatement]; size and mtime say whether the
+/// file has changed since), and the hot cues set on it, up to 4 a song.
+const List<String> djStatements = [
+  '''
+CREATE TABLE IF NOT EXISTS track_waveform (
+  path        TEXT PRIMARY KEY,
+  size        INTEGER NOT NULL,
+  mtime       INTEGER NOT NULL,
+  -- How loud each 1/per_second of a second is, a byte each (0-255).
+  peaks       BLOB NOT NULL,
+  per_second  INTEGER NOT NULL
+)''',
+  '''
+CREATE TABLE IF NOT EXISTS hot_cues (
+  path  TEXT NOT NULL,
+  slot  INTEGER NOT NULL,
+  at_ms INTEGER NOT NULL,
+  PRIMARY KEY (path, slot)
+)''',
 ];
 
 /// Each song's key and tempo, worked out the first time it loads into a

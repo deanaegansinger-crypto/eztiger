@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:sqflite_common/sqlite_api.dart';
 
 import '../text.dart';
 import '../audio/track_analysis.dart';
+import '../audio/waveform.dart';
 import 'models.dart';
-import 'schema.dart' show trackAnalysisStatement, folderPrivateSql;
+import 'schema.dart' show trackAnalysisStatement, folderPrivateSql, djStatements;
 import 'search.dart';
 
 const String trackSelect = 'SELECT t.*, f.path AS folder_path FROM tracks t JOIN folders f ON f.id = t.folder_id';
@@ -518,4 +521,41 @@ class AnalysisDao {
     'musical_key = excluded.musical_key, bpm = excluded.bpm, analysed_at = excluded.analysed_at',
     [track.path, track.size, track.mtime, result?.key, result?.bpm, _now()],
   );
+
+  /// The waveform saved for [track] (see [djStatements]), or null when there
+  /// is none or the file has changed since.
+  Future<Uint8List?> waveform(Track track) async {
+    final rows = await db.query('track_waveform', where: 'path = ?', whereArgs: [track.path]);
+    if (rows.isEmpty) return null;
+    final r = rows.first;
+    if (r['size'] != track.size || r['mtime'] != track.mtime || r['per_second'] != waveformPerSecond) return null;
+    final peaks = r['peaks'];
+    return peaks is Uint8List ? peaks : (peaks is List<int> ? Uint8List.fromList(peaks) : null);
+  }
+
+  Future<void> saveWaveform(Track track, Uint8List peaks) => db.rawInsert(
+    'INSERT INTO track_waveform(path, size, mtime, peaks, per_second) VALUES(?, ?, ?, ?, ?) '
+    'ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, '
+    'peaks = excluded.peaks, per_second = excluded.per_second',
+    [track.path, track.size, track.mtime, peaks, waveformPerSecond],
+  );
+
+  /// The hot cues set on the song at [path]: slot (0-3) to where it is.
+  Future<Map<int, Duration>> hotCues(String path) async {
+    final rows = await db.query('hot_cues', where: 'path = ?', whereArgs: [path]);
+    return {for (final r in rows) r['slot'] as int: Duration(milliseconds: r['at_ms'] as int)};
+  }
+
+  /// Sets hot cue [slot] of the song at [path], or clears it when [at] is null.
+  Future<void> setHotCue(String path, int slot, Duration? at) async {
+    if (at == null) {
+      await db.delete('hot_cues', where: 'path = ? AND slot = ?', whereArgs: [path, slot]);
+    } else {
+      await db.rawInsert(
+        'INSERT INTO hot_cues(path, slot, at_ms) VALUES(?, ?, ?) '
+        'ON CONFLICT(path, slot) DO UPDATE SET at_ms = excluded.at_ms',
+        [path, slot, at.inMilliseconds],
+      );
+    }
+  }
 }

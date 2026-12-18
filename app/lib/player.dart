@@ -31,6 +31,10 @@ abstract class MediaBackend {
   /// the tempo.
   Future<void> setPitch(double ratio);
 
+  /// DJ mode: plays [ratio] times as fast (1 = the song's own speed),
+  /// keeping the key.
+  Future<void> setTempo(double ratio);
+
   /// Holds the picture back by [delay] behind the sound (0: in step), for
   /// sound that reaches the speakers late, such as over Bluetooth.
   Future<void> setVideoDelay(Duration delay);
@@ -106,6 +110,92 @@ class KaraokeEngine extends ChangeNotifier {
   /// Pro: the key, in semitones up (+) or down (-), from [minKey] to [maxKey].
   int keyShift = 0;
   static const minKey = -3, maxKey = 3;
+
+  /// DJ mode: how fast the song plays, 1 = its own speed, from [minTempo]
+  /// to [maxTempo] (±16%), keeping its key. Stays as set from song to song,
+  /// like a turntable's pitch fader.
+  double tempo = 1;
+  static const minTempo = 0.84, maxTempo = 1.16;
+
+  /// The loaded song's tempo as it plays now ([tempo] times its own BPM).
+  double? get playingBpm => switch (analysis) {
+    final a? => a.bpm * tempo,
+    _ => null,
+  };
+
+  Future<void> setTempo(double ratio) async {
+    final t = (ratio.clamp(minTempo, maxTempo) * 1000).round() / 1000;
+    if (t == tempo) return;
+    tempo = t;
+    await _applyFilter();
+    notifyListeners();
+  }
+
+  /// DJ mode: the loaded song's waveform (see [waveformPeaks]), once made.
+  Uint8List? waveform;
+
+  /// Makes (or looks up) a song's waveform; null: none is shown.
+  Future<Uint8List?> Function(Track track, String media)? waveformOf;
+
+  /// DJ mode: the loaded song's hot cues, slot (0 to [hotCueSlots] - 1) to
+  /// where it is.
+  Map<int, Duration> hotCues = {};
+  static const hotCueSlots = 4;
+
+  /// Looks up a song's hot cues as it loads.
+  Future<Map<int, Duration>> Function(Track track)? hotCuesFor;
+
+  /// Told when a hot cue is set (or cleared, null), to remember it.
+  void Function(Track track, int slot, Duration? at)? onHotCue;
+
+  /// A hot cue button: jumps to the cue when it's set, otherwise sets it
+  /// where the song is now.
+  Future<void> hotCue(int slot) async {
+    final t = current;
+    if (t == null) return;
+    final at = hotCues[slot];
+    if (at != null) {
+      position = at;
+      await backend.seek(at);
+    } else {
+      hotCues = {...hotCues, slot: position};
+      onHotCue?.call(t, slot, position);
+    }
+    notifyListeners();
+  }
+
+  void clearHotCue(int slot) {
+    final t = current;
+    if (t == null || !hotCues.containsKey(slot)) return;
+    hotCues = {...hotCues}..remove(slot);
+    onHotCue?.call(t, slot, null);
+    notifyListeners();
+  }
+
+  /// Looks up the loaded song's hot cues and waveform (DJ mode turned on
+  /// with a song already loaded calls this again).
+  Future<void> loadDjExtras() async {
+    final t = current, media = _ownMedia, loadId = _loadId;
+    if (t == null) return;
+    final cues = hotCuesFor;
+    if (cues != null) {
+      try {
+        final c = await cues(t);
+        if (loadId != _loadId) return;
+        hotCues = c;
+        notifyListeners();
+      } catch (_) {}
+    }
+    final wave = waveformOf;
+    if (wave != null && media != null && waveform == null) {
+      try {
+        final w = await wave(t, media);
+        if (loadId != _loadId || w == null) return;
+        waveform = w;
+        notifyListeners();
+      } catch (_) {}
+    }
+  }
 
   /// Pro: evens out the loudness, so quiet and loud tracks play at about
   /// the same level.
@@ -233,6 +323,8 @@ class KaraokeEngine extends ChangeNotifier {
     edges = null;
     analysis = null;
     analysing = false;
+    waveform = null;
+    hotCues = {};
     cueStart = Duration.zero;
     current = track;
     this.singer = singer;
@@ -258,6 +350,7 @@ class KaraokeEngine extends ChangeNotifier {
       }
       _startAnalysis(track, media, loadId);
       _ownMedia = media;
+      unawaited(loadDjExtras());
       if (vocalCut) media = _instrumental(track) ?? media;
       _media = media;
       keyShift = (keyShiftFor?.call(track) ?? 0).clamp(minKey, maxKey);
@@ -322,6 +415,8 @@ class KaraokeEngine extends ChangeNotifier {
     _media = _ownMedia = null;
     analysis = null;
     analysing = false;
+    waveform = null;
+    hotCues = {};
     _cdg = null;
     cdgPath = null;
     cdgFrame.value = null;
@@ -420,7 +515,7 @@ class KaraokeEngine extends ChangeNotifier {
     await setVocalCut(true);
   }
 
-  double _appliedPitch = 1;
+  double _appliedPitch = 1, _appliedTempo = 1;
 
   Future<void> _applyFilter() async {
     // The AI instrumental has no vocal to cut: no filter for it.
@@ -434,6 +529,10 @@ class KaraokeEngine extends ChangeNotifier {
       if (pitch != _appliedPitch) {
         _appliedPitch = pitch;
         await backend.setPitch(pitch);
+      }
+      if (tempo != _appliedTempo) {
+        _appliedTempo = tempo;
+        await backend.setTempo(tempo);
       }
     } catch (_) {
       // A player that can't do it still plays, as the song is.

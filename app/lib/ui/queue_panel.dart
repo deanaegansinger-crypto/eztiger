@@ -93,7 +93,11 @@ class QueuePanel extends StatelessWidget {
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: context.ez.border)),
               ),
-              child: const ColumnsHeader(table: 'queue', columns: queueColumns),
+              child: ColumnsHeader(
+                key: const Key('queue-header'),
+                table: djModeOn ? 'djqueue' : 'queue',
+                columns: djModeOn ? djQueueColumns : queueColumns,
+              ),
             ),
             Expanded(
               child: s.queue.isEmpty
@@ -259,9 +263,10 @@ class _QueueRow extends StatelessWidget {
             child: Opacity(
               opacity: played ? 0.55 : 1,
               child: ColumnsRow(
-                table: 'queue',
-                columns: queueColumns,
+                table: djModeOn ? 'djqueue' : 'queue',
+                columns: djModeOn ? djQueueColumns : queueColumns,
                 cells: {
+                  ...songInfoCells(context, s, t),
                   'num': playing
                       ? Icon(Icons.play_arrow, size: 14, color: EzColors.brass)
                       : played

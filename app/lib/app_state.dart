@@ -32,7 +32,10 @@ class AppState extends ChangeNotifier {
   /// [analyseMedia] works out a song's key and tempo from its file (the
   /// real one decodes it through libmpv, see [analyseInBackground]); without
   /// it the players show no key or tempo.
-  AppState(this.db, KaraokeEngine deckA, {KaraokeEngine? deckB, this.analyseMedia}) : decks = [deckA, ?deckB] {
+  /// [waveformMedia] makes a song's waveform for DJ mode's decks (the real
+  /// one is [waveformInBackground]); without it the decks show none.
+  AppState(this.db, KaraokeEngine deckA, {KaraokeEngine? deckB, this.analyseMedia, this.waveformMedia})
+    : decks = [deckA, ?deckB] {
     for (final d in decks) {
       d.onFinished = () {
         if (identical(d, engine)) _onTrackFinished();
@@ -55,6 +58,10 @@ class AppState extends ChangeNotifier {
       d.instrumentalFor = (t) => isPro ? vocalRemoved[t.path] : null;
       d.onKeyShift = _rememberKey;
       if (analyseMedia != null) d.analyse = (t, media) => keyAndTempo(t, media, d.tempDir);
+      // DJ mode's waveform and hot cues (none in karaoke).
+      d.waveformOf = (t, media) async => djOn ? songWaveform(t, media, d.tempDir) : null;
+      d.hotCuesFor = (t) async => djOn ? db.analysis.hotCues(t.path) : <int, Duration>{};
+      d.onHotCue = (t, slot, at) => unawaited(db.analysis.setHotCue(t.path, slot, at).catchError((_) {}));
       d.addListener(onChange);
     }
   }
@@ -107,37 +114,89 @@ class AppState extends ChangeNotifier {
       _djTurnedDecksOn = false;
       await setTwoDecks(false);
     }
+    for (final d in decks) {
+      // Karaoke plays every song at its own speed; DJ mode shows the songs
+      // already loaded with their waveforms.
+      if (!v) await d.setTempo(1);
+      if (v) unawaited(d.loadDjExtras());
+    }
     await refreshResults();
   }
 
-  /// DJ mode's library columns for the songs in the list: the key and BPM
-  /// of each song already worked out (by path), and when each last played
-  /// (by track id).
-  Map<String, TrackAnalysis> djAnalysis = {};
-  Map<int, DateTime> djLastPlayed = {};
+  /// DJ mode's Sync: sets [deck]'s tempo so its song plays at the same BPM
+  /// as the other deck's (or at half or double it, whichever is nearest its
+  /// own speed). Does nothing until both songs' BPM are known, or when the
+  /// match is beyond the tempo slider's ±16%.
+  Future<bool> syncTempo(int deck) async {
+    if (decks.length < 2) return false;
+    final mine = decks[deck], other = decks[1 - deck];
+    final own = mine.analysis?.bpm, target = other.playingBpm;
+    if (own == null || target == null || own <= 0) return false;
+    var best = 0.0;
+    for (final m in const [0.5, 1.0, 2.0]) {
+      final r = target * m / own;
+      if (best == 0 || (r - 1).abs() < (best - 1).abs()) best = r;
+    }
+    if (best < KaraokeEngine.minTempo - 0.0005 || best > KaraokeEngine.maxTempo + 0.0005) return false;
+    await mine.setTempo(best);
+    return true;
+  }
 
-  /// DJ mode: the list sorted by BPM, slowest first (songs not worked out
-  /// yet go last). Not saved.
-  bool djSortBpm = false;
+  /// The BPM, Key, Length and Last played columns (any song list): the key
+  /// and BPM of each song already worked out (by path), and when each last
+  /// played (by track id), for the songs in the list and in the queue.
+  Map<String, TrackAnalysis> songAnalysis = {};
+  Map<int, DateTime> lastPlayed = {};
 
-  Future<void> setDjSortBpm(bool v) async {
-    djSortBpm = v;
+  /// The search list sorted by one of those columns ('bpm', 'key',
+  /// 'length' or 'played'), or null for the usual sort. [columnSortDown]
+  /// turns it round. Not saved; a playlist keeps its own order.
+  String? columnSort;
+  bool columnSortDown = false;
+  static const sortableColumns = {'bpm', 'key', 'length', 'played'};
+
+  /// A click on a column heading: sorts by it, then the other way round,
+  /// then back to the usual sort.
+  Future<void> sortByColumn(String id) async {
+    if (!sortableColumns.contains(id)) return;
+    if (columnSort != id) {
+      columnSort = id;
+      columnSortDown = false;
+    } else if (!columnSortDown) {
+      columnSortDown = true;
+    } else {
+      columnSort = null;
+    }
     await refreshResults();
   }
 
-  Future<void> _loadDjColumns() async {
-    final tracks = [for (final g in results) g.primary];
+  Future<void> _loadSongColumns(List<Track> tracks) async {
+    if (tracks.isEmpty) return;
     try {
-      djAnalysis = await db.analysis.forTracks(tracks);
-      djLastPlayed = await db.history.lastPlayed([for (final t in tracks) t.id]);
+      songAnalysis.addAll(await db.analysis.forTracks(tracks));
+      lastPlayed.addAll(await db.history.lastPlayed([for (final t in tracks) t.id]));
     } catch (_) {
-      djAnalysis = {};
-      djLastPlayed = {};
+      // The columns just stay blank.
     }
-    if (djSortBpm) {
-      double bpmOf(SearchGroup g) => djAnalysis[g.primary.path]?.bpm ?? double.infinity;
-      results = [...results]..sort((a, b) => bpmOf(a).compareTo(bpmOf(b)));
-    }
+  }
+
+  void _sortByColumn() {
+    final by = columnSort;
+    if (by == null || view == ResultsView.playlist) return;
+    // Songs with nothing to sort by go last, whichever way round.
+    num? valueOf(Track t) => switch (by) {
+      'bpm' => songAnalysis[t.path]?.bpm,
+      'key' => switch (songAnalysis[t.path]) { final a? => a.pitchClass * 2 + (a.minor ? 1 : 0), _ => null },
+      'length' => lengthOfPath(t.path)?.inMilliseconds,
+      // Last played: longest ago first (never played before anything).
+      _ => switch (lastPlayed[t.id]) { final d? => d.millisecondsSinceEpoch, _ => 0 },
+    };
+    final sorted = [...results]..sort((a, b) {
+      final x = valueOf(a.primary), y = valueOf(b.primary);
+      if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+      return columnSortDown ? y.compareTo(x) : x.compareTo(y);
+    });
+    results = sorted;
   }
 
   /// In 2-deck mode, the deck that isn't playing, where the next song waits.
@@ -670,9 +729,9 @@ class AppState extends ChangeNotifier {
         if (saved != null) return saved.result;
         final r = await analyse(media, tempDir);
         await db.analysis.save(t, r);
-        // DJ mode's BPM and Key columns fill in as songs are worked out.
-        if (r != null && djOn) {
-          djAnalysis[t.path] = r;
+        // The BPM and Key columns fill in as songs are worked out.
+        if (r != null) {
+          songAnalysis[t.path] = r;
           notifyListeners();
         }
         return r;
@@ -684,6 +743,25 @@ class AppState extends ChangeNotifier {
         unawaited(Future<void>(() => _analysing.remove(t.path)));
       }
     }();
+  }
+
+  /// Makes a song's waveform from its file (see [waveformInBackground]).
+  final Future<Uint8List?> Function(String media, String tempDir)? waveformMedia;
+
+  /// DJ mode: [t]'s waveform, saved the first time it's made so it shows at
+  /// once after that; null if it can't be made.
+  Future<Uint8List?> songWaveform(Track t, String media, String tempDir) async {
+    try {
+      final saved = await db.analysis.waveform(t);
+      if (saved != null) return saved;
+      final make = waveformMedia;
+      if (make == null) return null;
+      final w = await make(media, tempDir);
+      if (w != null) await db.analysis.saveWaveform(t, w);
+      return w;
+    } catch (_) {
+      return null;
+    }
   }
 
   // ------------------------------------------------- Pro sound options
@@ -1110,7 +1188,8 @@ class AppState extends ChangeNotifier {
         history = await db.history.recent(limit: 500);
         results = history.map((h) => SearchGroup([h.track])).toList();
     }
-    if (djOn) await _loadDjColumns();
+    await _loadSongColumns([for (final g in results) g.primary]);
+    _sortByColumn();
     selection.clear();
     _anchor = null;
     notifyListeners();
@@ -1235,6 +1314,10 @@ class AppState extends ChangeNotifier {
   Future<void> _reloadQueue() async {
     queue = await db.queue.all();
     if (!queue.any((e) => e.id == nowPlayingQueueId)) nowPlayingQueueId = null;
+    await _loadSongColumns([
+      for (final e in queue)
+        if (!songAnalysis.containsKey(e.track.path)) e.track,
+    ]);
     notifyListeners();
   }
 
@@ -2199,6 +2282,12 @@ class AppState extends ChangeNotifier {
     } else if (engine.current != null && engine.position > const Duration(seconds: 30)) {
       await db.history.log(engine.current!.id, singer: engine.singer);
     }
+    // The Last played column catches up with the song just played.
+    if (engine.current case final cur?) {
+      try {
+        lastPlayed.addAll(await db.history.lastPlayed([cur.id]));
+      } catch (_) {}
+    }
     await _reloadQueue();
     if (view == ResultsView.history) await refreshResults();
   }
@@ -2547,6 +2636,13 @@ class AppState extends ChangeNotifier {
 Future<TrackAnalysis?> analyseInBackground(String media, String tempDir) {
   final lib = libmpvPath();
   return Isolate.run(() => analyseMediaFile(media, tempDir: tempDir, libmpvPath: lib));
+}
+
+/// The real waveform: decodes the whole of [media] at low quality with the
+/// app's libmpv, in a background isolate.
+Future<Uint8List?> waveformInBackground(String media, String tempDir) {
+  final lib = libmpvPath();
+  return Isolate.run(() => waveformOfFile(media, tempDir: tempDir, libmpvPath: lib));
 }
 
 /// Where the app's libmpv is: beside eztiger.exe on Windows; found by name

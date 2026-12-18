@@ -70,6 +70,7 @@ Future<void> main(List<String> args) async {
     decks[0],
     deckB: decks.length > 1 ? decks[1] : null,
     analyseMedia: analyseInBackground, // the key and BPM on the players
+    waveformMedia: waveformInBackground, // DJ mode's waveforms
   );
   // Pro: "Remove vocals (AI)", when its tools came with the installer.
   if (builtAsPro) state.vocalRemover = await VocalRemover.forThisPc();

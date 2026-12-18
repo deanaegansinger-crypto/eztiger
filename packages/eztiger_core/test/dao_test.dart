@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:eztiger_core/eztiger_core.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -182,6 +184,38 @@ Nothing Like This At All
     final last = await lib.db.history.lastPlayed([ids[0], ids[1], ids[2]]);
     expect(last, {ids[0]: DateTime(2026, 12, 12, 22, 30), ids[1]: DateTime(2026, 11, 3, 20)});
     expect(await lib.db.history.lastPlayed([]), isEmpty);
+  });
+
+  test('DJ mode: a waveform is kept until the file changes', () async {
+    final t = await lib.track('a/Lady Gaga - Shallow.mp3');
+    expect(await lib.db.analysis.waveform(t), isNull);
+    await lib.db.analysis.saveWaveform(t, Uint8List.fromList([0, 128, 255]));
+    expect(await lib.db.analysis.waveform(t), [0, 128, 255]);
+    // The file changed since (another size).
+    await lib.db.db.update('track_waveform', {'size': t.size + 1}, where: 'path = ?', whereArgs: [t.path]);
+    expect(await lib.db.analysis.waveform(t), isNull);
+  });
+
+  test('DJ mode: hot cues are set, moved and cleared', () async {
+    const path = r'C:\music\song.mp3';
+    await lib.db.analysis.setHotCue(path, 0, const Duration(seconds: 12));
+    await lib.db.analysis.setHotCue(path, 2, const Duration(milliseconds: 61500));
+    await lib.db.analysis.setHotCue(path, 0, const Duration(seconds: 14));
+    expect(await lib.db.analysis.hotCues(path), {0: const Duration(seconds: 14), 2: const Duration(milliseconds: 61500)});
+    await lib.db.analysis.setHotCue(path, 2, null);
+    expect(await lib.db.analysis.hotCues(path), {0: const Duration(seconds: 14)});
+    expect(await lib.db.analysis.hotCues('other.mp3'), isEmpty);
+  });
+
+  test('waveform peaks: the loudest moment is 255, silence 0', () {
+    // 1 s of silence then 1 s at half level then a full-scale click, at 100 Hz.
+    final pcm = Int16List(250);
+    for (var i = 100; i < 200; i++) {
+      pcm[i] = i.isEven ? 8000 : -8000;
+    }
+    pcm[220] = -16000;
+    final w = waveformPeaks(pcm, 100, perSecond: 2);
+    expect(w, [0, 0, 128, 128, 255]);
   });
 
   test("key and tempo: a song it couldn't tell is remembered as that", () async {

@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../player.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'dj_deck.dart';
 import 'key_tempo.dart';
 import 'pro_sound.dart';
 
@@ -183,7 +184,12 @@ class _DeckCard extends StatelessWidget {
               ],
             ),
             SizedBox(height: 3 * z),
-            _DeckProgress(engine: e, z: z),
+            if (s.djOn) ...[
+              DjWaveform(key: Key('deck-$name-wave'), engine: e, z: z),
+              SizedBox(height: 2 * z),
+              DjDeckControls(engine: e, index: index, z: z),
+            ] else
+              _DeckProgress(engine: e, z: z),
           ],
         ),
       ),

@@ -6,6 +6,7 @@ import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
 import 'track_analysis.dart';
+import 'waveform.dart';
 
 /// The libmpv file name for this platform: the one the app already ships
 /// for playback (media_kit's).
@@ -96,6 +97,22 @@ TrackAnalysis? analyseMediaFile(String mediaPath, {required String tempDir, Stri
   final pcm = decodeWithMpv(mediaPath, tempDir: tempDir, libmpvPath: libmpvPath, sampleRate: rate);
   if (pcm == null) return null;
   return analysePcm(pcm, rate);
+}
+
+/// Decodes the whole of [mediaPath] (up to an hour) and makes its waveform
+/// (see [waveformPeaks]). Blocking: call it from an isolate.
+Uint8List? waveformOfFile(String mediaPath, {required String tempDir, String? libmpvPath}) {
+  const rate = 4000; // plenty for the loudness, and quick
+  final pcm = decodeWithMpv(
+    mediaPath,
+    tempDir: tempDir,
+    libmpvPath: libmpvPath,
+    sampleRate: rate,
+    maxSeconds: 3600,
+    timeout: const Duration(seconds: 60),
+  );
+  if (pcm == null || pcm.isEmpty) return null;
+  return waveformPeaks(pcm, rate);
 }
 
 const _shutdown = 1;

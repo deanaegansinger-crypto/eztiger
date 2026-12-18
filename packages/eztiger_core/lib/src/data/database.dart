@@ -60,6 +60,11 @@ class EztigerDatabase {
             final cols = {for (final r in await db.rawQuery('PRAGMA table_info(folders)')) r['name'] as String};
             if (!cols.contains('songbook_private')) await db.execute(songbookPrivateStatement);
           }
+          if (from < 7) {
+            for (final sql in djStatements) {
+              await db.execute(sql);
+            }
+          }
         },
         onCreate: (db, version) async {
           final batch = db.batch();

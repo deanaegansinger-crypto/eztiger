@@ -53,6 +53,9 @@ class FakeBackend implements MediaBackend {
   double pitch = 1;
   @override
   Future<void> setPitch(double ratio) async => pitch = ratio;
+  double tempo = 1;
+  @override
+  Future<void> setTempo(double ratio) async => tempo = ratio;
   @override
   Future<void> setAudioFilter(String filter) async => audioFilter = filter;
   Duration videoDelay = Duration.zero;

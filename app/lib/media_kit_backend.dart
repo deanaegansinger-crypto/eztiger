@@ -26,7 +26,15 @@ class MediaKitBackend implements MediaBackend {
   @override
   Future<void> setVolume(double volume) => player.setVolume(volume);
   String _filter = '';
-  double _pitch = 1;
+  double _pitch = 1, _tempo = 1;
+
+  /// DJ mode's tempo: scaletempo stretches the time by the same filter as
+  /// the key change uses, so the key holds (see [_apply]).
+  @override
+  Future<void> setTempo(double ratio) async {
+    _tempo = ratio;
+    await _apply();
+  }
 
   @override
   Future<void> setAudioFilter(String filter) async {
@@ -57,12 +65,18 @@ class MediaKitBackend implements MediaBackend {
   Future<void> _apply() async {
     final native = player.platform;
     if (native is! NativePlayer) return;
-    final shifted = _pitch != 1;
+    // Playing at [_pitch] speed moves the pitch (and the tempo) by that
+    // much; scaletempo then sets the tempo to [_tempo] without touching the
+    // pitch. Key 0 and tempo 1: neither.
+    final shifted = _pitch != 1 || _tempo != 1;
     await native.setProperty('audio-pitch-correction', shifted ? 'no' : 'yes');
     await native.setProperty('speed', _pitch.toStringAsFixed(8));
     await native.setProperty(
       'af',
-      [if (shifted) 'scaletempo=scale=${(1 / _pitch).toStringAsFixed(8)}', if (_filter.isNotEmpty) _filter].join(','),
+      [
+        if (shifted) 'scaletempo=scale=${(_tempo / _pitch).toStringAsFixed(8)}',
+        if (_filter.isNotEmpty) _filter,
+      ].join(','),
     );
   }
 
