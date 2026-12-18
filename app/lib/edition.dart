@@ -18,12 +18,16 @@ bool isPro = builtAsPro;
 /// The app's name, as shown in the title bar and the Read me.
 String get editionName => isPro ? 'EZTiger Pro Karaoke' : 'EZTiger Basic';
 
+/// True while Pro's DJ mode is on (kept up to date by AppState): the list of
+/// songs to play is "Up next".
+bool djModeOn = false;
+
 /// What the list of songs to sing tonight is called: "the queue" in Basic,
-/// "Tonight's playlist" in Pro (Dean's word for it).
-String get queueTitle => isPro ? "Tonight's playlist" : 'Queue';
+/// "Tonight's playlist" in Pro (Dean's word for it), "Up next" in DJ mode.
+String get queueTitle => djModeOn ? 'Up next' : (isPro ? "Tonight's playlist" : 'Queue');
 
 /// The same, inside a sentence: "add to the queue" / "add to Tonight's playlist".
-String get theQueue => isPro ? "Tonight's playlist" : 'the queue';
+String get theQueue => djModeOn ? 'Up next' : (isPro ? "Tonight's playlist" : 'the queue');
 
 /// Rewrites a Basic sentence about the queue for Pro.
 String queueWords(String s) => !isPro
@@ -31,6 +35,6 @@ String queueWords(String s) => !isPro
     : s
           .replaceAll('the queue', theQueue)
           .replaceAll('The queue', queueTitle)
-          .replaceAll('queued song', "song in Tonight's playlist")
-          .replaceAll('Add to queue', "Add to Tonight's playlist")
+          .replaceAll('queued song', 'song in $theQueue')
+          .replaceAll('Add to queue', 'Add to $theQueue')
           .replaceAll('queue', theQueue);

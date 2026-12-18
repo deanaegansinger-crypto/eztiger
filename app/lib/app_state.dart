@@ -77,6 +77,69 @@ class AppState extends ChangeNotifier {
   bool twoDecks = false;
   bool get canTwoDecks => decks.length > 1 && isPro;
 
+  /// EZTiger Pro on the PC: DJ mode, for music nights without karaoke. The
+  /// decks go across the top, bigger, with the crossfade between them; the
+  /// library shows BPM, key, length and when each song last played;
+  /// Tonight's playlist becomes Up next; and the song waiting on the other
+  /// deck can be heard in headphones first. Remembered.
+  bool djMode = false;
+  bool get canDj => canTwoDecks && !touchUi;
+
+  /// DJ mode is on (and allowed: the Pro features are on, on the PC).
+  bool get djOn => djMode && canDj;
+
+  /// Set when turning DJ mode on switched 2 decks on, so turning it off
+  /// puts karaoke back with one deck.
+  bool _djTurnedDecksOn = false;
+
+  Future<void> setDjMode(bool v) async {
+    if (!canDj || v == djMode) return;
+    djMode = v;
+    if (v) {
+      stageView = false;
+      applyOrientation();
+    }
+    notifyListeners();
+    if (v && !twoDecks) {
+      _djTurnedDecksOn = true;
+      await setTwoDecks(true);
+    } else if (!v && _djTurnedDecksOn) {
+      _djTurnedDecksOn = false;
+      await setTwoDecks(false);
+    }
+    await refreshResults();
+  }
+
+  /// DJ mode's library columns for the songs in the list: the key and BPM
+  /// of each song already worked out (by path), and when each last played
+  /// (by track id).
+  Map<String, TrackAnalysis> djAnalysis = {};
+  Map<int, DateTime> djLastPlayed = {};
+
+  /// DJ mode: the list sorted by BPM, slowest first (songs not worked out
+  /// yet go last). Not saved.
+  bool djSortBpm = false;
+
+  Future<void> setDjSortBpm(bool v) async {
+    djSortBpm = v;
+    await refreshResults();
+  }
+
+  Future<void> _loadDjColumns() async {
+    final tracks = [for (final g in results) g.primary];
+    try {
+      djAnalysis = await db.analysis.forTracks(tracks);
+      djLastPlayed = await db.history.lastPlayed([for (final t in tracks) t.id]);
+    } catch (_) {
+      djAnalysis = {};
+      djLastPlayed = {};
+    }
+    if (djSortBpm) {
+      double bpmOf(SearchGroup g) => djAnalysis[g.primary.path]?.bpm ?? double.infinity;
+      results = [...results]..sort((a, b) => bpmOf(a).compareTo(bpmOf(b)));
+    }
+  }
+
   /// In 2-deck mode, the deck that isn't playing, where the next song waits.
   KaraokeEngine? get standby => twoDecks && canTwoDecks ? decks[1 - _live] : null;
 
@@ -460,6 +523,8 @@ class AppState extends ChangeNotifier {
       if (dc != null && discChoices.containsKey(dc)) discChoice = dc;
       if (m['searchStyle'] == 'list') searchStyle = 'list';
       twoDecks = canTwoDecks && (m['twoDecks'] as bool? ?? twoDecks);
+      djMode = canDj && (m['djMode'] as bool? ?? djMode);
+      if (djMode) twoDecks = true;
       final scale = (m['textScale'] as num?)?.toDouble();
       if (textScaleChoices.containsKey(scale)) textScale = scale!;
       autocue = m['autocue'] as bool? ?? autocue;
@@ -525,6 +590,7 @@ class AppState extends ChangeNotifier {
       'discChoice': discChoice,
       'searchStyle': searchStyle,
       'twoDecks': twoDecks,
+      'djMode': djMode,
       'autocue': autocue,
       'lyricsDelayOn': lyricsDelayOn,
       'lyricsDelayMs': lyricsDelayMs,
@@ -559,6 +625,8 @@ class AppState extends ChangeNotifier {
 
   @override
   void notifyListeners() {
+    // The queue's name ("Up next" in DJ mode) follows the mode.
+    djModeOn = djOn;
     super.notifyListeners();
     _saveSettings();
   }
@@ -602,6 +670,11 @@ class AppState extends ChangeNotifier {
         if (saved != null) return saved.result;
         final r = await analyse(media, tempDir);
         await db.analysis.save(t, r);
+        // DJ mode's BPM and Key columns fill in as songs are worked out.
+        if (r != null && djOn) {
+          djAnalysis[t.path] = r;
+          notifyListeners();
+        }
         return r;
       } catch (_) {
         return null;
@@ -1037,6 +1110,7 @@ class AppState extends ChangeNotifier {
         history = await db.history.recent(limit: 500);
         results = history.map((h) => SearchGroup([h.track])).toList();
     }
+    if (djOn) await _loadDjColumns();
     selection.clear();
     _anchor = null;
     notifyListeners();

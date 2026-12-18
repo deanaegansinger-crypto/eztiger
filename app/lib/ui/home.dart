@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../platform.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'dj_screen.dart';
 import 'keys.dart';
 import 'lock.dart';
 import 'output_panel.dart';
@@ -71,6 +72,17 @@ class _HomeScreenState extends State<HomeScreen> {
               body: LockShield(
                 child: fullScreen
                     ? GestureDetector(onDoubleTap: () => _setFull(false), child: const KaraokeScreen())
+                    // Pro DJ mode: the decks across the top, the library with BPM and key.
+                    : s.djOn
+                    ? SafeArea(
+                        child: DjScreen(
+                          stage: _Stage(
+                            queueHeight: queueHeight,
+                            onResize: (h) => setState(() => queueHeight = h),
+                            onFullScreen: () => _setFull(true),
+                          ),
+                        ),
+                      )
                     : s.stageView
                     ? SafeArea(child: StageView(onFullScreen: () => _setFull(true)))
                     : SafeArea(

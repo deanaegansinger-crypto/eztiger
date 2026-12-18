@@ -25,6 +25,19 @@ const resultColumns = [
   TableCol('location', 'Location', weight: 3),
 ];
 
+/// The song list's columns in DJ mode: the tempo, key and length to mix
+/// by, and when each song last played, so none comes round twice in a night.
+const djColumns = [
+  TableCol('title', 'Title', weight: 5, canHide: false),
+  TableCol('artist', 'Artist', weight: 4),
+  TableCol('bpm', 'BPM', fixed: 48),
+  TableCol('key', 'Key', fixed: 44),
+  TableCol('length', 'Length', fixed: 52),
+  TableCol('played', 'Last played', weight: 2),
+  TableCol('type', 'Type', fixed: 44),
+  TableCol('location', 'Location', weight: 2),
+];
+
 /// The song list's columns in the Songbook view: title over artist, then
 /// each collection that has the song.
 const songbookColumns = [

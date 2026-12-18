@@ -431,6 +431,24 @@ ORDER BY h.sung_at DESC, h.id DESC LIMIT ?''', [if (singer != null) singer, limi
         .toList();
   }
 
+  /// When each of [trackIds] last played (DJ mode's "Last played" column);
+  /// songs never played are left out.
+  Future<Map<int, DateTime>> lastPlayed(List<int> trackIds) async {
+    final out = <int, DateTime>{};
+    final ids = trackIds.toSet().toList();
+    for (var i = 0; i < ids.length; i += 500) {
+      final chunk = ids.sublist(i, i + 500 > ids.length ? ids.length : i + 500);
+      final rows = await db.rawQuery(
+          'SELECT track_id, MAX(sung_at) AS at FROM singer_history '
+          'WHERE track_id IN (${List.filled(chunk.length, '?').join(',')}) GROUP BY track_id',
+          chunk);
+      for (final r in rows) {
+        out[r['track_id'] as int] = DateTime.fromMillisecondsSinceEpoch(r['at'] as int);
+      }
+    }
+    return out;
+  }
+
   Future<List<String>> singers() async => (await db.rawQuery(
           'SELECT DISTINCT singer FROM singer_history WHERE singer IS NOT NULL ORDER BY singer COLLATE NOCASE'))
       .map((r) => r['singer'] as String)
@@ -468,6 +486,29 @@ class AnalysisDao {
     final bpm = (r['bpm'] as num?)?.toDouble();
     if (key == null || bpm == null) return (result: null);
     return (result: TrackAnalysis(pitchClass: key.$1, minor: key.$2, bpm: bpm));
+  }
+
+  /// What was saved for each of [tracks], by path, in one go (DJ mode's BPM
+  /// and Key columns). Songs not analysed yet, changed since, or where it
+  /// couldn't tell are left out.
+  Future<Map<String, TrackAnalysis>> forTracks(List<Track> tracks) async {
+    final out = <String, TrackAnalysis>{};
+    final byPath = {for (final t in tracks) t.path: t};
+    final paths = byPath.keys.toList();
+    for (var i = 0; i < paths.length; i += 500) {
+      final chunk = paths.sublist(i, i + 500 > paths.length ? paths.length : i + 500);
+      final rows = await db.query('track_analysis',
+          where: 'path IN (${List.filled(chunk.length, '?').join(',')})', whereArgs: chunk);
+      for (final r in rows) {
+        final t = byPath[r['path'] as String];
+        if (t == null || r['size'] != t.size || r['mtime'] != t.mtime) continue;
+        final key = parseKeyName(r['musical_key'] as String?);
+        final bpm = (r['bpm'] as num?)?.toDouble();
+        if (key == null || bpm == null) continue;
+        out[t.path] = TrackAnalysis(pitchClass: key.$1, minor: key.$2, bpm: bpm);
+      }
+    }
+    return out;
   }
 
   /// Saves [result] for [track] (null: it couldn't tell).

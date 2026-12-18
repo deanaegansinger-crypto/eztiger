@@ -156,6 +156,34 @@ Nothing Like This At All
     expect(await lib.db.analysis.forTrack(await lib.track('a/Toto - Africa.mp3')), isNull);
   });
 
+  test('DJ mode: key and tempo for a list of songs at once, leaving out the unknown and the changed', () async {
+    final africa = await lib.track('a/Toto - Africa.mp3');
+    final piano = await lib.track('a/Billy Joel - Piano Man.mp3');
+    final shallow = await lib.track('a/Lady Gaga - Shallow.mp3');
+    await lib.db.analysis.save(africa, const TrackAnalysis(pitchClass: 11, minor: false, bpm: 92.4));
+    await lib.db.analysis.save(piano, const TrackAnalysis(pitchClass: 0, minor: false, bpm: 179));
+    await lib.db.analysis.save(shallow, null); // couldn't tell
+    var got = await lib.db.analysis.forTracks([africa, piano, shallow]);
+    expect(got.keys, unorderedEquals([africa.path, piano.path]));
+    expect(got[africa.path]!.key, 'B');
+    expect(got[piano.path]!.bpmRounded, 179);
+    // A changed file is left out until it's worked out again.
+    lib.touch('a/Billy Joel - Piano Man.mp3', bytes: 20, mtime: DateTime(2026, 1, 2));
+    await lib.scan();
+    got = await lib.db.analysis.forTracks([africa, await lib.track('a/Billy Joel - Piano Man.mp3'), shallow]);
+    expect(got.keys, [africa.path]);
+    expect(await lib.db.analysis.forTracks([]), isEmpty);
+  });
+
+  test('DJ mode: when each song last played', () async {
+    await lib.db.history.log(ids[0], at: DateTime(2026, 12, 1, 21));
+    await lib.db.history.log(ids[0], at: DateTime(2026, 12, 12, 22, 30));
+    await lib.db.history.log(ids[1], at: DateTime(2026, 11, 3, 20));
+    final last = await lib.db.history.lastPlayed([ids[0], ids[1], ids[2]]);
+    expect(last, {ids[0]: DateTime(2026, 12, 12, 22, 30), ids[1]: DateTime(2026, 11, 3, 20)});
+    expect(await lib.db.history.lastPlayed([]), isEmpty);
+  });
+
   test("key and tempo: a song it couldn't tell is remembered as that", () async {
     final t = await lib.track('a/Lady Gaga - Shallow.mp3');
     await lib.db.analysis.save(t, null);

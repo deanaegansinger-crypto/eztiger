@@ -138,6 +138,17 @@ class _DeckCard extends StatelessWidget {
                   ),
                 ),
                 if (t != null) _DeckKey(engine: e, name: name, z: z),
+                // DJ mode: hear the waiting song in headphones (the preview
+                // output) while the room hears the deck on air.
+                if (s.djOn && !live && t != null && s.preview != null)
+                  _Mini(
+                    z: z,
+                    key: Key('deck-$name-cue'),
+                    icon: s.previewing == t.path ? Icons.headset_off : Icons.headphones,
+                    tooltip: s.previewing == t.path ? 'Stop listening' : "Listen in headphones (the room doesn't hear it)",
+                    primary: s.previewing == t.path,
+                    onTap: () => s.togglePreview(t.path),
+                  ),
                 if (live) ...[
                   _Mini(z: z, icon: Icons.skip_previous, tooltip: 'Back to the start', onTap: s.previous),
                   _Mini(

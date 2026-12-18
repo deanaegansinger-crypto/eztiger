@@ -43,7 +43,7 @@ class QueuePanel extends StatelessWidget {
                   Expanded(
                     flex: 2,
                     child: HeadText(
-                      '$queueTitle · ${s.queue.length - s.playedCount} to sing'
+                      '$queueTitle · ${s.queue.length - s.playedCount} to ${djModeOn ? 'play' : 'sing'}'
                       '${s.playedCount > 0 ? ' · ${s.playedCount} played' : ''}',
                       color: EzColors.brass,
                     ),

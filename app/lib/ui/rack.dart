@@ -52,7 +52,7 @@ class Rack extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _BrandRow(),
+          const BrandRow(),
           const SizedBox(height: 8),
           _PlayerFold(
             child: Column(
@@ -63,7 +63,7 @@ class Rack extends StatelessWidget {
                 // away so the results get the room.
                 if (!folded) ...[
                   if (isPro) const CrossfadeRow(),
-                  const _VolumeRow(),
+                  const VolumeRow(),
                   if (isPro) const ProSoundRow(),
                   if (!twin) const _DeckLine(),
                 ],
@@ -77,7 +77,7 @@ class Rack extends StatelessWidget {
           const ListText(key: Key('search-box'), child: SearchBox()),
           const SizedBox(height: 6),
           const Expanded(child: ListText(child: ResultsTable())),
-          const _StatusLine(),
+          const StatusLine(),
         ],
       ),
     );
@@ -136,8 +136,8 @@ class _PlayerFoldState extends State<_PlayerFold> with WidgetsBindingObserver {
   }
 }
 
-class _BrandRow extends StatelessWidget {
-  const _BrandRow();
+class BrandRow extends StatelessWidget {
+  const BrandRow({super.key});
   @override
   Widget build(BuildContext context) =>
       ListenableBuilder(listenable: AppScope.of(context).engine, builder: (context, _) => _build(context));
@@ -218,14 +218,29 @@ class _BrandRow extends StatelessWidget {
             ],
           ),
         const Spacer(),
+        // Pro on the PC: karaoke, or DJ mode for music nights.
+        if (s.canDj)
+          Tooltip(
+            message: s.djOn
+                ? 'Back to karaoke'
+                : 'DJ mode: big decks, BPM and key in the library, and the next song in headphones',
+            child: TextButton.icon(
+              key: const Key('dj-switch'),
+              style: TextButton.styleFrom(visualDensity: tapDensity, foregroundColor: EzColors.cyan),
+              onPressed: () => s.setDjMode(!s.djOn),
+              icon: Icon(s.djOn ? Icons.mic_external_on : Icons.album, size: 18),
+              label: Text(s.djOn ? 'Karaoke' : 'DJ', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            ),
+          ),
         if (isPro && s.lockEnabled) const LockButton(),
-        TextButton.icon(
-          key: const Key('stage-view'),
-          style: TextButton.styleFrom(visualDensity: tapDensity, foregroundColor: EzColors.brass),
-          onPressed: () => s.setStageView(true),
-          icon: const Icon(Icons.mic_external_on, size: 18),
-          label: const Text('Stage', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-        ),
+        if (!s.djOn)
+          TextButton.icon(
+            key: const Key('stage-view'),
+            style: TextButton.styleFrom(visualDensity: tapDensity, foregroundColor: EzColors.brass),
+            onPressed: () => s.setStageView(true),
+            icon: const Icon(Icons.mic_external_on, size: 18),
+            label: const Text('Stage', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
         const _MainMenu(),
       ],
     );
@@ -1026,8 +1041,8 @@ class _SeekBarState extends State<SeekBar> {
 }
 
 /// Single / Autoplay, then a short volume bar.
-class _VolumeRow extends StatelessWidget {
-  const _VolumeRow();
+class VolumeRow extends StatelessWidget {
+  const VolumeRow({super.key});
   @override
   Widget build(BuildContext context) =>
       ListenableBuilder(listenable: AppScope.of(context).engine, builder: (context, _) => _build(context));
@@ -1843,7 +1858,8 @@ class _FilterBar extends StatelessWidget {
                 ),
               ],
             ),
-            Row(
+            // DJ mode always lists the songs, with BPM and key.
+            if (!s.djOn) Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('View ', style: label),
@@ -1867,21 +1883,37 @@ class _ResultsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    Widget sortable(String text, SearchSort by) => InkWell(
-      onTap: () => s.setSort(s.sort == by ? SearchSort.relevance : by),
+    Widget arrowed(String text, bool on, VoidCallback onTap, {Key? key}) => InkWell(
+      key: key,
+      onTap: onTap,
       child: Row(
         children: [
-          Flexible(child: HeadText(text, color: s.sort == by ? EzColors.brass : null)),
-          if (s.sort == by) Icon(Icons.arrow_downward, size: 11, color: EzColors.brass),
+          Flexible(child: HeadText(text, color: on ? EzColors.brass : null)),
+          if (on) Icon(Icons.arrow_downward, size: 11, color: EzColors.brass),
         ],
       ),
     );
+    Widget sortable(String text, SearchSort by) => arrowed(text, s.sort == by && !(s.djOn && s.djSortBpm), () {
+      s.djSortBpm = false;
+      s.setSort(s.sort == by ? SearchSort.relevance : by);
+    });
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: context.ez.border)),
       ),
-      child: songbookView(s)
+      child: s.djOn
+          ? ColumnsHeader(
+              key: const Key('dj-header'),
+              table: 'dj',
+              columns: djColumns,
+              headings: {
+                'title': sortable('Title', SearchSort.title),
+                'artist': sortable('Artist', SearchSort.artist),
+                'bpm': arrowed('BPM', s.djSortBpm, () => s.setDjSortBpm(!s.djSortBpm), key: const Key('dj-sort-bpm')),
+              },
+            )
+          : songbookView(s)
           ? ColumnsHeader(
               key: const Key('songbook-header'),
               table: 'songbook',
@@ -1945,9 +1977,10 @@ class _ResultRowState extends State<ResultRow> {
             : (index.isOdd ? context.ez.raised.withValues(alpha: 0.4) : null),
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: widget.songbook ? _songbookCells(context, s, group) : ColumnsRow(
-          table: 'results',
-          columns: resultColumns,
+          table: s.djOn ? 'dj' : 'results',
+          columns: s.djOn ? djColumns : resultColumns,
           cells: {
+            if (s.djOn) ..._djCells(context, s, t),
             'title': Text.rich(
               TextSpan(
                 children: [
@@ -2036,6 +2069,24 @@ class _ResultRowState extends State<ResultRow> {
             SizedBox(height: widget.discHeight, child: _VersionLine(track: v, number: k)),
       ],
     );
+  }
+
+  /// DJ mode's extra cells: BPM, key, length and when it last played.
+  Map<String, Widget> _djCells(BuildContext context, AppState s, Track t) {
+    final a = s.djAnalysis[t.path];
+    final len = s.lengthOfPath(t.path);
+    final played = s.djLastPlayed[t.id];
+    final dim = TextStyle(fontSize: 11, fontFamily: vfdFont, color: context.ez.textDim);
+    Widget cell(String text, {TextStyle? style, Key? key}) =>
+        Text(text, key: key, maxLines: 1, overflow: TextOverflow.ellipsis, style: style ?? dim);
+    return {
+      'bpm': cell(a == null ? '–' : '${a.bpmRounded}',
+          key: Key('dj-bpm-${t.id}'),
+          style: a == null ? dim : TextStyle(fontSize: 11, fontFamily: vfdFont, fontWeight: FontWeight.w700, color: EzColors.cyan)),
+      'key': cell(a?.key ?? '–', key: Key('dj-key-${t.id}')),
+      'length': cell(len == null ? '–' : fmt(len)),
+      'played': cell(played == null ? '' : lastPlayedText(played), key: Key('dj-played-${t.id}')),
+    };
   }
 
   /// The Songbook view's row: the title (big) over the artist, a chip for
@@ -2173,7 +2224,24 @@ Future<void> _brandPicked(BuildContext context, AppState s, Track t, Offset at) 
 
 /// The search list shows as a songbook: bigger rows (the search only, not a
 /// playlist or the songs sung).
-bool songbookView(AppState s) => s.searchStyle == 'songbook' && s.view == ResultsView.search;
+bool songbookView(AppState s) => !s.djOn && s.searchStyle == 'songbook' && s.view == ResultsView.search;
+
+/// When a song last played, short: "Tonight 21:40", "Yesterday", "3 days
+/// ago", "12 Oct".
+String lastPlayedText(DateTime at, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final today = DateTime(n.year, n.month, n.day);
+  final day = DateTime(at.year, at.month, at.day);
+  final days = today.difference(day).inDays;
+  String two(int v) => v.toString().padLeft(2, '0');
+  // A night out runs past midnight: within the last 12 hours is "Tonight".
+  if (n.difference(at).inHours < 12 && !at.isAfter(n)) return 'Tonight ${two(at.hour)}:${two(at.minute)}';
+  if (days == 0) return 'Today ${two(at.hour)}:${two(at.minute)}';
+  if (days == 1) return 'Yesterday';
+  if (days < 7) return '$days days ago';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${at.day} ${months[at.month - 1]}${at.year == n.year ? '' : ' ${at.year}'}';
+}
 
 /// One version (disc) of the picked song, under it in the search, with one
 /// click to load it now, put it next, or add it to the bottom of tonight's
@@ -2362,8 +2430,8 @@ class LoadingBanner extends StatelessWidget {
   }
 }
 
-class _StatusLine extends StatelessWidget {
-  const _StatusLine();
+class StatusLine extends StatelessWidget {
+  const StatusLine({super.key});
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
